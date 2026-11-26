@@ -4,23 +4,30 @@
   const MC = global.MC;
 
   const canvas = document.getElementById("game-canvas");
-  const menuOverlay = document.getElementById("menu-overlay");
-  const playBtn = document.getElementById("play-btn");
-  const newWorldBtn = document.getElementById("new-world-btn");
-  const hotbarEl = document.getElementById("hotbar");
-  const selectedLabelEl = document.getElementById("selected-label");
-  const modeBadgeEl = document.getElementById("mode-badge");
-  const debugPanelEl = document.getElementById("debug-panel");
-  const underwaterTintEl = document.getElementById("underwater-tint");
-
   const atlasCanvas = MC.createTextureAtlas();
 
   let world = null;
   let renderer = null;
+  let inventory = null;
   let player = null;
+  let entityManager = null;
   let showDebug = false;
+  let preferredMode = "survival";
 
-  function initWorld(seed) {
+  function requestPlay() {
+    if (player && player.isDead) return;
+    if (ui.isModalOpen()) ui.closeModal(false);
+    if (canvas.requestPointerLock) {
+      canvas.requestPointerLock();
+    }
+  }
+
+  const ui = new MC.UIManager(atlasCanvas, {
+    onResume: requestPlay,
+  });
+
+  function initWorld(seed, mode) {
+    preferredMode = mode || preferredMode;
     world = new MC.World({ chunksX: 8, chunksZ: 8, seed });
     if (!renderer) {
       renderer = new MC.Renderer(canvas, world, atlasCanvas);
@@ -28,59 +35,28 @@
       renderer.resetWorld(world);
     }
     renderer.flushDirtyChunks(world.chunks.size);
-    player = new MC.Player(world);
-    updateHotbarUI();
-    updateModeUI();
+
+    inventory = new MC.Inventory(36);
+    if (preferredMode === "survival") inventory.loadSurvivalStarter();
+    else inventory.loadCreativeStarter();
+
+    player = new MC.Player(world, inventory, preferredMode);
+    player.onToast = (msg) => ui.showToast(msg);
+
+    entityManager = new MC.EntityManager(world);
+
+    ui.setModeButtons(preferredMode);
+    ui.renderHotbar(inventory);
+    ui.closeModal(false);
+    ui.els.playBtn.textContent = "Play World";
   }
 
-  function buildHotbar() {
-    hotbarEl.innerHTML = "";
-    MC.HOTBAR_BLOCKS.forEach((blockId, index) => {
-      const def = MC.BLOCK_DEF[blockId];
-      const slot = document.createElement("button");
-      slot.type = "button";
-      slot.className = "hotbar-slot";
-      slot.title = def.name;
-      slot.dataset.index = String(index);
-
-      const num = document.createElement("span");
-      num.className = "slot-num";
-      num.textContent = String(index + 1);
-
-      const img = document.createElement("img");
-      img.alt = def.name;
-      img.src = MC.createTileDataURL(atlasCanvas, def.iconTile);
-
-      slot.appendChild(num);
-      slot.appendChild(img);
-      slot.addEventListener("click", (e) => {
-        e.stopPropagation();
-        player.selectSlot(index);
-        updateHotbarUI();
-      });
-
-      hotbarEl.appendChild(slot);
-    });
-  }
-
-  function updateHotbarUI() {
-    const slots = hotbarEl.querySelectorAll(".hotbar-slot");
-    slots.forEach((slot, idx) => {
-      slot.classList.toggle("active", idx === player.selectedSlot);
-    });
-    const def = MC.BLOCK_DEF[player.getSelectedBlockId()];
-    selectedLabelEl.textContent = def ? def.name : "";
-  }
-
-  function updateModeUI() {
-    modeBadgeEl.textContent = player.flying ? "Fly" : "Walk";
-    modeBadgeEl.classList.toggle("flying", player.flying);
-  }
-
-  function requestPlay() {
-    if (canvas.requestPointerLock) {
-      canvas.requestPointerLock();
-    }
+  function switchGameMode(newMode) {
+    preferredMode = newMode;
+    if (!player) return;
+    player.setGameMode(newMode);
+    ui.setModeButtons(newMode);
+    ui.showToast(`Switched to ${newMode === "survival" ? "Survival" : "Creative"} Mode`);
   }
 
   function getFacingLabel(yaw) {
@@ -91,17 +67,26 @@
     return "West (-X)";
   }
 
-  // --- Event Listeners ---
-  playBtn.addEventListener("click", requestPlay);
+  // --- Menu & Mode Listeners ---
+  ui.els.playBtn.addEventListener("click", requestPlay);
 
-  newWorldBtn.addEventListener("click", () => {
+  ui.els.newWorldBtn.addEventListener("click", () => {
     const seed = Math.floor(Math.random() * 1000000);
-    initWorld(seed);
+    initWorld(seed, preferredMode);
+    requestPlay();
+  });
+
+  ui.els.modeSurvivalBtn.addEventListener("click", () => switchGameMode("survival"));
+  ui.els.modeCreativeBtn.addEventListener("click", () => switchGameMode("creative"));
+
+  ui.els.respawnBtn.addEventListener("click", () => {
+    player.respawn();
+    ui.showToast("Respawned!");
     requestPlay();
   });
 
   canvas.addEventListener("click", () => {
-    if (!player.pointerLocked) {
+    if (!player.pointerLocked && !ui.isModalOpen() && !player.isDead) {
       requestPlay();
     }
   });
@@ -109,10 +94,14 @@
   document.addEventListener("pointerlockchange", () => {
     const locked = document.pointerLockElement === canvas;
     player.pointerLocked = locked;
-    menuOverlay.classList.toggle("hidden", locked);
-    if (!locked) {
+    if (locked) {
+      ui.els.menuOverlay.classList.add("hidden");
+    } else {
       player.clearKeys();
-      playBtn.textContent = "Resume World";
+      if (!ui.isModalOpen() && !player.isDead) {
+        ui.els.playBtn.textContent = "Resume World";
+        ui.els.menuOverlay.classList.remove("hidden");
+      }
     }
   });
 
@@ -123,16 +112,28 @@
   });
 
   window.addEventListener("mousedown", (e) => {
-    if (!player.pointerLocked) return;
+    if (!player.pointerLocked || ui.isModalOpen() || player.isDead) return;
     if (e.button === 0) {
-      player.breakTargetBlock();
+      const res = player.handleLeftClickDown(entityManager);
+      if (res && res.inventoryChanged) ui.renderHotbar(inventory);
     } else if (e.button === 2) {
-      player.placeBlockAtTarget();
+      const res = player.handleRightClick(entityManager);
+      if (res) {
+        if (res.openChest) ui.openChest(player, world, res.openChest);
+        else if (res.openVillager) ui.openVillagerTrade(player, res.openVillager);
+        else if (res.openInventory) ui.openInventory(player);
+        else if (res.inventoryChanged) ui.renderHotbar(inventory);
+      }
     } else if (e.button === 1) {
       e.preventDefault();
-      if (player.pickTargetBlock()) {
-        updateHotbarUI();
-      }
+      if (player.pickTargetBlock()) ui.renderHotbar(inventory);
+    }
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    if (e.button === 0 && player) {
+      player.handleLeftClickUp();
+      ui.renderHotbar(inventory);
     }
   });
 
@@ -143,10 +144,10 @@
   window.addEventListener(
     "wheel",
     (e) => {
-      if (!player.pointerLocked) return;
+      if (!player.pointerLocked || ui.isModalOpen()) return;
       const dir = e.deltaY > 0 ? 1 : -1;
-      player.selectSlot(player.selectedSlot + dir);
-      updateHotbarUI();
+      inventory.selectSlot(inventory.selectedSlot + dir);
+      ui.renderHotbar(inventory);
     },
     { passive: true }
   );
@@ -155,32 +156,51 @@
     if (e.code === "F3") {
       e.preventDefault();
       showDebug = !showDebug;
-      debugPanelEl.classList.toggle("hidden", !showDebug);
+      ui.els.debugPanel.classList.toggle("hidden", !showDebug);
       return;
     }
 
-    if (!player.pointerLocked) return;
+    // Open / close Inventory & Crafting with E or I
+    if ((e.code === "KeyE" || e.code === "KeyI") && !player.isDead) {
+      e.preventDefault();
+      if (ui.isModalOpen()) {
+        ui.closeModal(true);
+      } else if (player.pointerLocked) {
+        ui.openInventory(player);
+      }
+      return;
+    }
+
+    if (e.code === "Escape" && ui.isModalOpen()) {
+      e.preventDefault();
+      ui.closeModal(true);
+      return;
+    }
+
+    if (!player.pointerLocked || ui.isModalOpen() || player.isDead) return;
 
     if (e.code === "Space" || e.code.startsWith("Arrow")) {
       e.preventDefault();
     }
 
+    if (e.code === "KeyG") {
+      switchGameMode(player.gameMode === "survival" ? "creative" : "survival");
+      return;
+    }
+
     if (e.code === "KeyQ") {
-      if (player.pickTargetBlock()) {
-        updateHotbarUI();
-      }
+      if (player.pickTargetBlock()) ui.renderHotbar(inventory);
       return;
     }
 
     const res = player.onKeyDown(e.code);
     if (res && res.slotChanged) {
-      updateHotbarUI();
+      ui.renderHotbar(inventory);
     }
-    updateModeUI();
   });
 
   window.addEventListener("keyup", (e) => {
-    player.onKeyUp(e.code);
+    if (player) player.onKeyUp(e.code);
   });
 
   window.addEventListener("resize", () => {
@@ -188,13 +208,22 @@
   });
 
   // --- Boot & Main Loop ---
-  buildHotbar();
-  initWorld(1337);
+  initWorld(1337, "survival");
 
   let lastTime = performance.now();
   let fpsFrames = 0;
   let fpsTimer = 0;
   let currentFps = 60;
+  let lastInvSnapshot = "";
+
+  function getHotbarSignature() {
+    let s = String(inventory.selectedSlot);
+    for (let i = 0; i < 9; i++) {
+      const it = inventory.slots[i];
+      s += it ? `|${it.id}:${it.count}` : "|_";
+    }
+    return s;
+  }
 
   function frame(now) {
     const dt = (now - lastTime) / 1000;
@@ -208,23 +237,49 @@
       fpsTimer = 0;
     }
 
-    if (player.pointerLocked) {
-      player.update(dt);
+    // Always tick flowing water & NPCs when unpaused
+    if (!ui.isModalOpen() && ui.els.menuOverlay.classList.contains("hidden")) {
+      world.updateWater(dt);
+      entityManager.update(dt, player);
     }
 
-    const targetHit = player.getTargetBlock();
-    const underwater = renderer.render(player, targetHit, now / 1000);
-    underwaterTintEl.classList.toggle("active", underwater);
+    if (player.pointerLocked && !ui.isModalOpen() && !player.isDead) {
+      player.update(dt);
+      if (player.isDead && document.pointerLockElement) {
+        document.exitPointerLock();
+      }
+    }
+
+    const sig = getHotbarSignature();
+    if (sig !== lastInvSnapshot) {
+      lastInvSnapshot = sig;
+      ui.renderHotbar(inventory);
+    }
+
+    const targetBlock = player.getTargetBlock(false);
+    const targetEntity = entityManager.raycastEntity(
+      player.getEyePosition(),
+      player.getLookDirection(),
+      4.5
+    );
+
+    const underwater = renderer.render(player, targetBlock, entityManager.entities, now / 1000);
+    ui.updateHUD(player, world, targetBlock, targetEntity, underwater);
 
     if (showDebug) {
-      const targetText = targetHit
-        ? `${MC.BLOCK_DEF[targetHit.blockId].name} (${targetHit.block.join(", ")})`
+      const targetText = targetBlock
+        ? `${MC.BLOCK_DEF[targetBlock.blockId].name} (${targetBlock.block.join(", ")})`
         : "None";
-      debugPanelEl.textContent =
+      const v = world.villages[0];
+      const vText = v ? `${v.name} (${v.x}, ${v.y}, ${v.z})` : "None";
+      ui.els.debugPanel.textContent =
         `FPS: ${currentFps}\n` +
         `XYZ: ${player.x.toFixed(1)} / ${player.y.toFixed(1)} / ${player.z.toFixed(1)}\n` +
         `Facing: ${getFacingLabel(player.yaw)}\n` +
-        `Mode: ${player.flying ? "Creative Fly" : player.isInWater() ? "Swimming" : "Walk"}\n` +
+        `Mode: ${player.gameMode}${player.flying ? " (Fly)" : ""}\n` +
+        `HP: ${player.health}/${player.maxHealth}  Food: ${player.hunger}/${player.maxHunger}\n` +
+        `NPCs: ${entityManager.entities.length}  WaterQueue: ${world.waterQueue.length}\n` +
+        `Village: ${vText}\n` +
         `Target: ${targetText}\n` +
         `Seed: ${world.seed}`;
     }

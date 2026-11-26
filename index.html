@@ -3,33 +3,75 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MineCraft_yBeta — 3D Voxel World</title>
+  <title>MineCraft_yBeta — 3D Voxel Survival</title>
   <link rel="stylesheet" href="styles/main.css" />
 </head>
 <body>
   <canvas id="game-canvas" aria-label="MineCraft_yBeta 3D world canvas"></canvas>
   <div id="underwater-tint" aria-hidden="true"></div>
+  <div id="hurt-tint" aria-hidden="true"></div>
 
   <div id="hud">
     <div id="top-bar">
       <div id="title-badge">MineCraft_yBeta</div>
-      <div id="mode-badge">Walk</div>
+      <div id="mode-badge" class="survival">Survival</div>
+      <div id="village-badge">Village</div>
     </div>
 
     <div id="debug-panel" class="hidden"></div>
 
     <div id="crosshair" aria-hidden="true"></div>
 
+    <div id="mining-bar-wrap" class="hidden">
+      <div id="mining-bar-fill"></div>
+    </div>
+
+    <div id="interact-prompt" class="hidden"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+
     <div id="hotbar-wrap">
-      <div id="selected-label">Grass</div>
-      <div id="hotbar" role="toolbar" aria-label="Block hotbar"></div>
+      <div id="survival-bars">
+        <div id="air-bar" class="stat-row hidden"></div>
+        <div class="stat-split">
+          <div id="hearts-bar" class="stat-row"></div>
+          <div id="hunger-bar" class="stat-row"></div>
+        </div>
+      </div>
+      <div id="selected-label">Wood Pickaxe</div>
+      <div id="hotbar" role="toolbar" aria-label="Item hotbar"></div>
     </div>
   </div>
 
+  <!-- Inventory / Chest / Villager Trade Modal -->
+  <div id="modal-backdrop" class="hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h2 id="modal-title">Inventory</h2>
+        <button id="modal-close-btn" class="mc-btn small" type="button">Close (E)</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Death Overlay -->
+  <div id="death-overlay" class="hidden">
+    <div class="death-card">
+      <h1>You Died!</h1>
+      <p id="death-reason">Defeated in Survival Mode</p>
+      <button id="respawn-btn" class="mc-btn primary" type="button">Respawn</button>
+    </div>
+  </div>
+
+  <!-- Start / Pause Overlay -->
   <div id="menu-overlay">
     <div class="menu-card">
       <h1>MineCraft_yBeta</h1>
-      <p class="menu-subtitle">3D HTML / WebGL Voxel Sandbox</p>
+      <p class="menu-subtitle">3D HTML / WebGL Voxel Sandbox &amp; Survival</p>
+
+      <div class="mode-toggle" role="group" aria-label="Game mode">
+        <button id="mode-survival-btn" class="mode-pill active" type="button">Survival Mode</button>
+        <button id="mode-creative-btn" class="mode-pill" type="button">Creative Mode</button>
+      </div>
 
       <div class="menu-actions">
         <button id="play-btn" class="mc-btn primary" type="button">Play World</button>
@@ -40,24 +82,27 @@
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
         <div><kbd>Mouse</kbd> Look around</div>
         <div><kbd>Space</kbd> Jump / Swim</div>
-        <div><kbd>2× Space</kbd> or <kbd>F</kbd> Toggle Fly</div>
-        <div><kbd>Shift</kbd> Sneak / Fly Down</div>
-        <div><kbd>Ctrl</kbd> Sprint</div>
-        <div><kbd>Left Click</kbd> Break Block</div>
-        <div><kbd>Right Click</kbd> Place Block</div>
+        <div><kbd>Ctrl</kbd> Sprint · <kbd>Shift</kbd> Sneak</div>
+        <div><kbd>Left Click</kbd> Mine / Attack</div>
+        <div><kbd>Right Click</kbd> Place / Eat / Chest / Trade</div>
+        <div><kbd>E</kbd> Inventory &amp; Crafting</div>
         <div><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Scroll</kbd> Hotbar</div>
-        <div><kbd>F3</kbd> Toggle Coordinates</div>
+        <div><kbd>G</kbd> Switch Survival / Creative</div>
+        <div><kbd>F</kbd> Fly (Creative) · <kbd>F3</kbd> Debug</div>
       </div>
 
-      <p class="menu-hint">Press <kbd>Esc</kbd> anytime to pause.</p>
+      <p class="menu-hint">Tip: Follow the Village compass to find Villagers, Wheat Farms, and Loot Chests! Use your Water Bucket to create flowing waterfalls.</p>
     </div>
   </div>
 
   <script src="src/blocks.js" defer></script>
   <script src="src/noise.js" defer></script>
+  <script src="src/inventory.js" defer></script>
   <script src="src/world.js" defer></script>
+  <script src="src/entities.js" defer></script>
   <script src="src/renderer.js" defer></script>
   <script src="src/player.js" defer></script>
+  <script src="src/ui.js" defer></script>
   <script src="src/main.js" defer></script>
 </body>
 </html>

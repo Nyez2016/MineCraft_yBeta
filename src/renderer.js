@@ -3,7 +3,7 @@
 
   const MC = (global.MC = global.MC || {});
 
-  // --- Minimal Column-Major Mat4 Math ---
+  // --- Column-Major Mat4 Math ---
   function createPerspective(fovRad, aspect, near, far) {
     const f = 1.0 / Math.tan(fovRad * 0.5);
     const nf = 1.0 / (near - far);
@@ -71,12 +71,14 @@
     varying vec2 vTexCoord;
     varying float vLight;
     varying float vDist;
+    varying vec3 vWorldPos;
 
     void main() {
       gl_Position = uViewProj * vec4(aPosition, 1.0);
       vTexCoord = aTexCoord;
       vLight = aLight;
       vDist = distance(aPosition, uCameraPos);
+      vWorldPos = aPosition;
     }
   `;
 
@@ -86,18 +88,30 @@
     varying vec2 vTexCoord;
     varying float vLight;
     varying float vDist;
+    varying vec3 vWorldPos;
 
     uniform sampler2D uSampler;
     uniform vec3 uFogColor;
     uniform float uFogNear;
     uniform float uFogFar;
     uniform float uAlphaDiscard;
+    uniform float uIsWater;
+    uniform float uTime;
 
     void main() {
       vec4 tex = texture2D(uSampler, vTexCoord);
       if (tex.a < uAlphaDiscard) discard;
 
       vec3 lit = tex.rgb * vLight;
+
+      // Subtle animated water flow ripples & sunlit shimmer
+      if (uIsWater > 0.5) {
+        float wave1 = sin((vWorldPos.x + vWorldPos.z) * 3.1 + uTime * 3.2);
+        float wave2 = cos((vWorldPos.x - vWorldPos.z * 1.4 + vWorldPos.y * 2.0) * 4.2 - uTime * 4.4);
+        float shimmer = (wave1 * 0.5 + wave2 * 0.5) * 0.08;
+        lit = clamp(lit + vec3(shimmer * 0.6, shimmer * 0.9, shimmer * 1.2), 0.0, 1.0);
+      }
+
       float fogFactor = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
       vec3 finalColor = mix(lit, uFogColor, fogFactor * fogFactor);
       gl_FragColor = vec4(finalColor, tex.a);
@@ -123,11 +137,45 @@
     }
   `;
 
-  // CCW faces viewed from outside; UV (0,0) = top-left, (1,1) = bottom-right
+  // Shaded per-vertex color shader for articulated 3D NPCs
+  const ENTITY_VS = `
+    attribute vec3 aPosition;
+    attribute vec3 aColor;
+
+    uniform mat4 uViewProj;
+    uniform vec3 uCameraPos;
+
+    varying vec3 vColor;
+    varying float vDist;
+
+    void main() {
+      gl_Position = uViewProj * vec4(aPosition, 1.0);
+      vColor = aColor;
+      vDist = distance(aPosition, uCameraPos);
+    }
+  `;
+
+  const ENTITY_FS = `
+    precision mediump float;
+
+    varying vec3 vColor;
+    varying float vDist;
+
+    uniform vec3 uFogColor;
+    uniform float uFogNear;
+    uniform float uFogFar;
+
+    void main() {
+      float fogFactor = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
+      vec3 finalColor = mix(vColor, uFogColor, fogFactor * fogFactor);
+      gl_FragColor = vec4(finalColor, 1.0);
+    }
+  `;
+
+  // CCW faces viewed from outside
   const FACES = [
     {
-      // +Y Top
-      dir: [0, 1, 0],
+      dir: [0, 1, 0], // +Y Top
       slot: 0,
       shade: 1.0,
       corners: [
@@ -138,8 +186,7 @@
       ],
     },
     {
-      // -Y Bottom
-      dir: [0, -1, 0],
+      dir: [0, -1, 0], // -Y Bottom
       slot: 1,
       shade: 0.56,
       corners: [
@@ -150,8 +197,7 @@
       ],
     },
     {
-      // +Z South
-      dir: [0, 0, 1],
+      dir: [0, 0, 1], // +Z South (Front)
       slot: 2,
       shade: 0.86,
       corners: [
@@ -162,9 +208,8 @@
       ],
     },
     {
-      // -Z North
-      dir: [0, 0, -1],
-      slot: 2,
+      dir: [0, 0, -1], // -Z North
+      slot: 3,
       shade: 0.86,
       corners: [
         [1, 1, 0, 0, 0],
@@ -174,9 +219,8 @@
       ],
     },
     {
-      // +X East
-      dir: [1, 0, 0],
-      slot: 2,
+      dir: [1, 0, 0], // +X East
+      slot: 4,
       shade: 0.74,
       corners: [
         [1, 1, 1, 0, 0],
@@ -186,9 +230,8 @@
       ],
     },
     {
-      // -X West
-      dir: [-1, 0, 0],
-      slot: 2,
+      dir: [-1, 0, 0], // -X West
+      slot: 5,
       shade: 0.74,
       corners: [
         [0, 1, 0, 0, 0],
@@ -230,6 +273,76 @@
     return prog;
   }
 
+  // Helper to emit a rotated shaded box into an entity vertex array [x,y,z, r,g,b]
+  function pushEntityBox(out, ex, ey, ez, yaw, lx, ly, lz, w, h, d, pitchRad, pivotY, color, hurtFlash) {
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const cosP = Math.cos(pitchRad || 0);
+    const sinP = Math.sin(pitchRad || 0);
+
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const y0 = 0;
+    const y1 = h;
+
+    function xform(px, py, pz) {
+      // Pitch around local pivotY (for swinging legs/arms)
+      let ry = py - pivotY;
+      let rz = pz;
+      const py2 = ry * cosP - rz * sinP + pivotY;
+      const pz2 = ry * sinP + rz * cosP;
+
+      // Local offset
+      const ox = lx + px;
+      const oy = ly + py2;
+      const oz = lz + pz2;
+
+      // Yaw around entity Y axis (yaw=0 faces -Z)
+      const wx = ex + ox * cosY - oz * sinY;
+      const wy = ey + oy;
+      const wz = ez + ox * sinY + oz * cosY;
+      return [wx, wy, wz];
+    }
+
+    const rBase = hurtFlash ? Math.min(1, color[0] * 0.4 + 0.6) : color[0];
+    const gBase = hurtFlash ? color[1] * 0.35 : color[1];
+    const bBase = hurtFlash ? color[2] * 0.35 : color[2];
+
+    const boxFaces = [
+      // Top (+Y)
+      { shade: 1.0, pts: [[-hw, y1, -hd], [-hw, y1, hd], [hw, y1, hd], [hw, y1, -hd]] },
+      // Bottom (-Y)
+      { shade: 0.6, pts: [[-hw, y0, hd], [-hw, y0, -hd], [hw, y0, -hd], [hw, y0, hd]] },
+      // Front (-Z)
+      { shade: 0.9, pts: [[hw, y1, -hd], [hw, y0, -hd], [-hw, y0, -hd], [-hw, y1, -hd]] },
+      // Back (+Z)
+      { shade: 0.82, pts: [[-hw, y1, hd], [-hw, y0, hd], [hw, y0, hd], [hw, y1, hd]] },
+      // Right (+X)
+      { shade: 0.76, pts: [[hw, y1, hd], [hw, y0, hd], [hw, y0, -hd], [hw, y1, -hd]] },
+      // Left (-X)
+      { shade: 0.76, pts: [[-hw, y1, -hd], [-hw, y0, -hd], [-hw, y0, hd], [-hw, y1, hd]] },
+    ];
+
+    for (let f = 0; f < 6; f++) {
+      const bf = boxFaces[f];
+      const r = rBase * bf.shade;
+      const g = gBase * bf.shade;
+      const b = bBase * bf.shade;
+      const v0 = xform(bf.pts[0][0], bf.pts[0][1], bf.pts[0][2]);
+      const v1 = xform(bf.pts[1][0], bf.pts[1][1], bf.pts[1][2]);
+      const v2 = xform(bf.pts[2][0], bf.pts[2][1], bf.pts[2][2]);
+      const v3 = xform(bf.pts[3][0], bf.pts[3][1], bf.pts[3][2]);
+      out.push(
+        v0[0], v0[1], v0[2], r, g, b,
+        v1[0], v1[1], v1[2], r, g, b,
+        v2[0], v2[1], v2[2], r, g, b,
+        v0[0], v0[1], v0[2], r, g, b,
+        v2[0], v2[1], v2[2], r, g, b,
+        v3[0], v3[1], v3[2], r, g, b
+      );
+    }
+  }
+
   class Renderer {
     constructor(canvas, world, atlasCanvas) {
       this.canvas = canvas;
@@ -237,9 +350,7 @@
       this.atlasCanvas = atlasCanvas;
 
       const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
-      if (!gl) {
-        throw new Error("WebGL is not supported in this browser.");
-      }
+      if (!gl) throw new Error("WebGL is not supported in this browser.");
       this.gl = gl;
 
       this.terrainProgram = createProgram(gl, TERRAIN_VS, TERRAIN_FS);
@@ -254,6 +365,8 @@
         uFogFar: gl.getUniformLocation(this.terrainProgram, "uFogFar"),
         uSampler: gl.getUniformLocation(this.terrainProgram, "uSampler"),
         uAlphaDiscard: gl.getUniformLocation(this.terrainProgram, "uAlphaDiscard"),
+        uIsWater: gl.getUniformLocation(this.terrainProgram, "uIsWater"),
+        uTime: gl.getUniformLocation(this.terrainProgram, "uTime"),
       };
 
       this.colorProgram = createProgram(gl, COLOR_VS, COLOR_FS);
@@ -264,8 +377,20 @@
         uColor: gl.getUniformLocation(this.colorProgram, "uColor"),
       };
 
+      this.entityProgram = createProgram(gl, ENTITY_VS, ENTITY_FS);
+      this.entityLoc = {
+        aPosition: gl.getAttribLocation(this.entityProgram, "aPosition"),
+        aColor: gl.getAttribLocation(this.entityProgram, "aColor"),
+        uViewProj: gl.getUniformLocation(this.entityProgram, "uViewProj"),
+        uCameraPos: gl.getUniformLocation(this.entityProgram, "uCameraPos"),
+        uFogColor: gl.getUniformLocation(this.entityProgram, "uFogColor"),
+        uFogNear: gl.getUniformLocation(this.entityProgram, "uFogNear"),
+        uFogFar: gl.getUniformLocation(this.entityProgram, "uFogFar"),
+      };
+
       this.texture = this.uploadAtlas(atlasCanvas);
       this.chunkMeshes = new Map();
+      this.entityBuffer = gl.createBuffer();
 
       this.wireframeBuffer = this.createUnitWireframeBox();
       this.cloudMesh = this.createCloudMesh();
@@ -311,21 +436,9 @@
       const a = -e;
       const b = 1 + e;
       const verts = new Float32Array([
-        // Bottom square
-        a, a, a,  b, a, a,
-        b, a, a,  b, a, b,
-        b, a, b,  a, a, b,
-        a, a, b,  a, a, a,
-        // Top square
-        a, b, a,  b, b, a,
-        b, b, a,  b, b, b,
-        b, b, b,  a, b, b,
-        a, b, b,  a, b, a,
-        // Vertical edges
-        a, a, a,  a, b, a,
-        b, a, a,  b, b, a,
-        b, a, b,  b, b, b,
-        a, a, b,  a, b, b,
+        a, a, a, b, a, a,  b, a, a, b, a, b,  b, a, b, a, a, b,  a, a, b, a, a, a,
+        a, b, a, b, b, a,  b, b, a, b, b, b,  b, b, b, a, b, b,  a, b, b, a, b, a,
+        a, a, a, a, b, a,  b, a, a, b, b, a,  b, a, b, b, b, b,  a, a, b, a, b, b,
       ]);
       const buf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -342,7 +455,6 @@
       const cellSize = 8;
 
       function pushBox(x0, yBot, z0, x1, yTop, z1) {
-        // Bottom, Top, +Z, -Z, +X, -X
         const faces = [
           [x0, yBot, z1, x0, yBot, z0, x1, yBot, z0, x0, yBot, z1, x1, yBot, z0, x1, yBot, z1],
           [x0, yTop, z0, x0, yTop, z1, x1, yTop, z1, x0, yTop, z0, x1, yTop, z1, x1, yTop, z0],
@@ -352,9 +464,7 @@
           [x0, yTop, z0, x0, yBot, z0, x0, yBot, z1, x0, yTop, z0, x0, yBot, z1, x0, yTop, z1],
         ];
         for (let i = 0; i < faces.length; i++) {
-          for (let j = 0; j < faces[i].length; j++) {
-            verts.push(faces[i][j]);
-          }
+          for (let j = 0; j < faces[i].length; j++) verts.push(faces[i][j]);
         }
       }
 
@@ -375,7 +485,6 @@
 
     createSunMesh() {
       const gl = this.gl;
-      // Flat glowing square high in the sky relative to camera
       const s = 14;
       const dist = 120;
       const verts = new Float32Array([
@@ -433,6 +542,44 @@
       return AO_CURVE[3 - (side1 + side2 + corner)];
     }
 
+    pushCrossPlant(target, wx, y, wz, u0, v0, u1, v1, light) {
+      // Two double-sided intersecting diagonal quads
+      const quads = [
+        [
+          [wx + 0.12, y + 0.95, wz + 0.12, u0, v0],
+          [wx + 0.12, y,        wz + 0.12, u0, v1],
+          [wx + 0.88, y,        wz + 0.88, u1, v1],
+          [wx + 0.88, y + 0.95, wz + 0.88, u1, v0],
+        ],
+        [
+          [wx + 0.88, y + 0.95, wz + 0.88, u0, v0],
+          [wx + 0.88, y,        wz + 0.88, u0, v1],
+          [wx + 0.12, y,        wz + 0.12, u1, v1],
+          [wx + 0.12, y + 0.95, wz + 0.12, u1, v0],
+        ],
+        [
+          [wx + 0.12, y + 0.95, wz + 0.88, u0, v0],
+          [wx + 0.12, y,        wz + 0.88, u0, v1],
+          [wx + 0.88, y,        wz + 0.12, u1, v1],
+          [wx + 0.88, y + 0.95, wz + 0.12, u1, v0],
+        ],
+        [
+          [wx + 0.88, y + 0.95, wz + 0.12, u0, v0],
+          [wx + 0.88, y,        wz + 0.12, u0, v1],
+          [wx + 0.12, y,        wz + 0.88, u1, v1],
+          [wx + 0.12, y + 0.95, wz + 0.88, u1, v0],
+        ],
+      ];
+      for (let q = 0; q < quads.length; q++) {
+        const a = quads[q];
+        const idx = [0, 1, 2, 0, 2, 3];
+        for (let i = 0; i < 6; i++) {
+          const v = a[idx[i]];
+          target.push(v[0], v[1], v[2], v[3], v[4], light);
+        }
+      }
+    }
+
     rebuildChunk(key) {
       const chunk = this.world.chunks.get(key);
       if (!chunk) return;
@@ -463,10 +610,24 @@
             if (!def || !def.faces) continue;
 
             const wx = startX + lx;
+
+            // Special crossed cutout geometry for Wheat & Torches
+            if (def.plant || def.torch) {
+              const tileIndex = def.faces[0];
+              const col = tileIndex % tilesPerRow;
+              const row = Math.floor(tileIndex / tilesPerRow);
+              const u0 = col * tileUV + eps;
+              const v0 = row * tileUV + eps;
+              const u1 = (col + 1) * tileUV - eps;
+              const v1 = (row + 1) * tileUV - eps;
+              this.pushCrossPlant(opaqueVerts, wx, y, wz, u0, v0, u1, v1, def.torch ? 1.15 : 0.94);
+              continue;
+            }
+
             const isWater = !!def.liquid;
             const isGlass = !!def.cutout;
             const target = isWater ? waterVerts : opaqueVerts;
-            const waterTopLowered = isWater && world.getBlock(wx, y + 1, wz) !== BLOCK.WATER;
+            const waterHeight = isWater ? world.getWaterHeight(wx, y, wz) : 1.0;
 
             for (let f = 0; f < 6; f++) {
               const face = FACES[f];
@@ -479,8 +640,16 @@
               const neighborDef = BLOCK_DEF[neighborId];
 
               if (isWater) {
-                if (neighborId === BLOCK.WATER) continue;
-                if (neighborDef && neighborDef.occludes) continue;
+                if (neighborId === BLOCK.WATER) {
+                  // Still draw top/side step if neighbor water is noticeably lower
+                  if (dir[1] === 0 && world.getWaterHeight(nx, ny, nz) < waterHeight - 0.04) {
+                    // allow side face between higher and lower water step
+                  } else {
+                    continue;
+                  }
+                } else if (neighborDef && neighborDef.occludes) {
+                  continue;
+                }
               } else if (isGlass) {
                 if (neighborId === BLOCK.GLASS) continue;
                 if (neighborDef && neighborDef.occludes) continue;
@@ -488,7 +657,10 @@
                 if (neighborDef && neighborDef.occludes) continue;
               }
 
-              const tileIndex = def.faces[face.slot];
+              const tileIndex =
+                def.faces.length >= 6
+                  ? def.faces[face.slot]
+                  : def.faces[Math.min(face.slot, 2)];
               const col = tileIndex % tilesPerRow;
               const row = Math.floor(tileIndex / tilesPerRow);
               const u0 = col * tileUV + eps;
@@ -510,7 +682,7 @@
               for (let i = 0; i < 6; i++) {
                 const ci = indices[i];
                 const corner = corners[ci];
-                const dy = waterTopLowered && corner[1] === 1 ? 0.86 : corner[1];
+                const dy = isWater && corner[1] === 1 ? waterHeight : corner[1];
                 const px = wx + corner[0];
                 const py = y + dy;
                 const pz = wz + corner[2];
@@ -558,7 +730,66 @@
       return built;
     }
 
-    render(player, targetHit, timeSec) {
+    buildEntityVertices(entities) {
+      const verts = [];
+      for (let i = 0; i < entities.length; i++) {
+        const e = entities[i];
+        if (e.dead) continue;
+        const swing = Math.sin(e.walkPhase) * 0.55;
+        const hurt = e.hurtTimer > 0;
+
+        if (e.type === "villager") {
+          const robe = e.profession ? e.profession.robeColor : [0.52, 0.36, 0.22];
+          const hat = e.profession ? e.profession.hatColor : [0.75, 0.62, 0.3];
+          const skin = [0.84, 0.67, 0.54];
+          const pants = [0.34, 0.24, 0.16];
+
+          // Legs
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.14, 0, 0, 0.22, 0.66, 0.24, swing, 0.66, pants, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.14, 0, 0, 0.22, 0.66, 0.24, -swing, 0.66, pants, hurt);
+          // Torso / Robe
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.64, 0, 0.54, 0.72, 0.34, 0, 0, robe, hurt);
+          // Folded villager arms
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.94, -0.22, 0.58, 0.2, 0.2, 0, 0, robe, hurt);
+          // Head
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 1.36, 0, 0.44, 0.5, 0.44, 0, 0, skin, hurt);
+          // Iconic villager nose
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 1.44, -0.26, 0.11, 0.17, 0.12, 0, 0, [0.74, 0.56, 0.44], hurt);
+          // Profession hat brim
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 1.82, 0, 0.56, 0.08, 0.56, 0, 0, hat, hurt);
+        } else if (e.type === "zombie") {
+          const skin = [0.36, 0.58, 0.3];
+          const shirt = [0.16, 0.56, 0.62];
+          const pants = [0.22, 0.24, 0.54];
+
+          // Legs
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.13, 0, 0, 0.22, 0.68, 0.22, swing, 0.68, pants, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.13, 0, 0, 0.22, 0.68, 0.22, -swing, 0.68, pants, hurt);
+          // Torso
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.68, 0, 0.5, 0.68, 0.28, 0, 0, shirt, hurt);
+          // Outstretched zombie arms (-Z forward!)
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.34, 1.12, -0.34, 0.2, 0.2, 0.64, 0, 0, skin, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.34, 1.12, -0.34, 0.2, 0.2, 0.64, 0, 0, skin, hurt);
+          // Head
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 1.36, 0, 0.46, 0.46, 0.46, 0, 0, skin, hurt);
+        } else if (e.type === "sheep") {
+          const wool = e.woolColor;
+          const face = [0.84, 0.72, 0.64];
+          // 4 Legs
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.2, 0, -0.28, 0.16, 0.48, 0.16, swing, 0.48, face, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.2, 0, -0.28, 0.16, 0.48, 0.16, -swing, 0.48, face, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.2, 0,  0.28, 0.16, 0.48, 0.16, -swing, 0.48, face, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.2, 0,  0.28, 0.16, 0.48, 0.16, swing, 0.48, face, hurt);
+          // Woolly body
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.46, 0, 0.66, 0.56, 0.96, 0, 0, wool, hurt);
+          // Head
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.68, -0.58, 0.38, 0.36, 0.4, 0, 0, face, hurt);
+        }
+      }
+      return verts;
+    }
+
+    render(player, targetHit, entities, timeSec) {
       this.flushDirtyChunks(16);
 
       const gl = this.gl;
@@ -567,6 +798,9 @@
       const underwater = this.world.getBlock(eye[0], eye[1], eye[2]) === MC.BLOCK.WATER;
 
       const skyColor = underwater ? [0.12, 0.34, 0.56] : [0.55, 0.78, 0.98];
+      const fogNear = underwater ? 4.0 : 54.0;
+      const fogFar = underwater ? 24.0 : 124.0;
+
       gl.clearColor(skyColor[0], skyColor[1], skyColor[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -579,7 +813,7 @@
       );
       const viewProj = multiplyMat4(proj, view);
 
-      // 1. Sky Sun (behind world)
+      // 1. Sun
       if (!underwater) {
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
@@ -596,7 +830,7 @@
         gl.enable(gl.CULL_FACE);
       }
 
-      // 2. Opaque & Cutout Voxel Terrain Pass
+      // 2. Opaque & Cutout Terrain Pass
       gl.useProgram(this.terrainProgram);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.texture);
@@ -604,9 +838,11 @@
       gl.uniformMatrix4fv(this.terrainLoc.uViewProj, false, viewProj);
       gl.uniform3f(this.terrainLoc.uCameraPos, eye[0], eye[1], eye[2]);
       gl.uniform3f(this.terrainLoc.uFogColor, skyColor[0], skyColor[1], skyColor[2]);
-      gl.uniform1f(this.terrainLoc.uFogNear, underwater ? 4.0 : 54.0);
-      gl.uniform1f(this.terrainLoc.uFogFar, underwater ? 24.0 : 124.0);
+      gl.uniform1f(this.terrainLoc.uFogNear, fogNear);
+      gl.uniform1f(this.terrainLoc.uFogFar, fogFar);
       gl.uniform1f(this.terrainLoc.uAlphaDiscard, 0.5);
+      gl.uniform1f(this.terrainLoc.uIsWater, 0.0);
+      gl.uniform1f(this.terrainLoc.uTime, timeSec);
 
       gl.enableVertexAttribArray(this.terrainLoc.aPosition);
       gl.enableVertexAttribArray(this.terrainLoc.aTexCoord);
@@ -622,11 +858,54 @@
         gl.drawArrays(gl.TRIANGLES, 0, mesh.opaqueCount);
       }
 
-      // 3. Translucent Water Pass
+      gl.disableVertexAttribArray(this.terrainLoc.aPosition);
+      gl.disableVertexAttribArray(this.terrainLoc.aTexCoord);
+      gl.disableVertexAttribArray(this.terrainLoc.aLight);
+
+      // 3. 3D Articulated NPCs Pass (opaque, before water so NPCs show through water!)
+      if (entities && entities.length > 0) {
+        const entVerts = this.buildEntityVertices(entities);
+        if (entVerts.length > 0) {
+          gl.useProgram(this.entityProgram);
+          gl.uniformMatrix4fv(this.entityLoc.uViewProj, false, viewProj);
+          gl.uniform3f(this.entityLoc.uCameraPos, eye[0], eye[1], eye[2]);
+          gl.uniform3f(this.entityLoc.uFogColor, skyColor[0], skyColor[1], skyColor[2]);
+          gl.uniform1f(this.entityLoc.uFogNear, fogNear);
+          gl.uniform1f(this.entityLoc.uFogFar, fogFar);
+
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.entityBuffer);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(entVerts), gl.DYNAMIC_DRAW);
+          gl.enableVertexAttribArray(this.entityLoc.aPosition);
+          gl.enableVertexAttribArray(this.entityLoc.aColor);
+          gl.vertexAttribPointer(this.entityLoc.aPosition, 3, gl.FLOAT, false, 6 * 4, 0);
+          gl.vertexAttribPointer(this.entityLoc.aColor, 3, gl.FLOAT, false, 6 * 4, 3 * 4);
+          gl.drawArrays(gl.TRIANGLES, 0, entVerts.length / 6);
+          gl.disableVertexAttribArray(this.entityLoc.aPosition);
+          gl.disableVertexAttribArray(this.entityLoc.aColor);
+        }
+      }
+
+      // 4. Animated Translucent Flowing Water Pass
+      gl.useProgram(this.terrainProgram);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.texture);
+      gl.uniform1i(this.terrainLoc.uSampler, 0);
+      gl.uniformMatrix4fv(this.terrainLoc.uViewProj, false, viewProj);
+      gl.uniform3f(this.terrainLoc.uCameraPos, eye[0], eye[1], eye[2]);
+      gl.uniform3f(this.terrainLoc.uFogColor, skyColor[0], skyColor[1], skyColor[2]);
+      gl.uniform1f(this.terrainLoc.uFogNear, fogNear);
+      gl.uniform1f(this.terrainLoc.uFogFar, fogFar);
+      gl.uniform1f(this.terrainLoc.uAlphaDiscard, 0.01);
+      gl.uniform1f(this.terrainLoc.uIsWater, 1.0);
+      gl.uniform1f(this.terrainLoc.uTime, timeSec);
+
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       gl.disable(gl.CULL_FACE);
-      gl.uniform1f(this.terrainLoc.uAlphaDiscard, 0.01);
+
+      gl.enableVertexAttribArray(this.terrainLoc.aPosition);
+      gl.enableVertexAttribArray(this.terrainLoc.aTexCoord);
+      gl.enableVertexAttribArray(this.terrainLoc.aLight);
 
       for (const mesh of this.chunkMeshes.values()) {
         if (mesh.waterCount === 0) continue;
@@ -641,7 +920,7 @@
       gl.disableVertexAttribArray(this.terrainLoc.aTexCoord);
       gl.disableVertexAttribArray(this.terrainLoc.aLight);
 
-      // 4. Drifting Blocky Clouds
+      // 5. Drifting Blocky Clouds
       if (!underwater && this.cloudMesh.count > 0) {
         gl.enable(gl.CULL_FACE);
         gl.useProgram(this.colorProgram);
@@ -660,16 +939,11 @@
       gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
 
-      // 5. Targeted Block Selection Wireframe
+      // 6. Targeted Block Wireframe
       if (targetHit) {
         gl.useProgram(this.colorProgram);
         gl.uniformMatrix4fv(this.colorLoc.uViewProj, false, viewProj);
-        gl.uniform3f(
-          this.colorLoc.uOffset,
-          targetHit.block[0],
-          targetHit.block[1],
-          targetHit.block[2]
-        );
+        gl.uniform3f(this.colorLoc.uOffset, targetHit.block[0], targetHit.block[1], targetHit.block[2]);
         gl.uniform4f(this.colorLoc.uColor, 0.08, 0.08, 0.08, 0.85);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.wireframeBuffer.buffer);
         gl.enableVertexAttribArray(this.colorLoc.aPosition);
