@@ -9,10 +9,11 @@
   const REACH_DISTANCE = 6.0;
 
   class Player {
-    constructor(world, inventory, gameMode) {
+    constructor(world, inventory, gameMode, mods) {
       this.world = world;
       this.inventory = inventory;
       this.gameMode = gameMode || "survival"; // "survival" | "creative"
+      this.mods = mods || null;
 
       this.x = 0;
       this.y = 0;
@@ -138,6 +139,7 @@
 
     damage(amount, reason, knockX, knockZ) {
       if (this.gameMode !== "survival" || this.isDead || this.invulnTimer > 0) return;
+      if (this.mods && this.mods.state.godMode) return;
       this.health = Math.max(0, this.health - amount);
       this.hurtFlashTimer = 0.3;
       this.invulnTimer = 0.5;
@@ -284,8 +286,10 @@
       const canSprint = this.gameMode === "creative" || this.hunger > 4;
       const sprinting = canSprint && !!(this.keys.ControlLeft || this.keys.ControlRight || this.keys.KeyR);
       const sneaking = !!(this.keys.ShiftLeft || this.keys.ShiftRight);
+      const modState = this.mods ? this.mods.state : null;
 
       let speed = this.flying ? 11.5 : 4.8;
+      if (modState && modState.superSpeed) speed *= 1.85;
       if (sprinting) speed *= 1.48;
       else if (sneaking && !this.flying) speed *= 0.55;
       if (inWater && !this.flying) speed *= 0.68;
@@ -296,7 +300,10 @@
       this.vx += (wishX * speed + flow[0] * flowPush - this.vx) * blend;
       this.vz += (wishZ * speed + flow[1] * flowPush - this.vz) * blend;
 
-      // Vertical physics
+      // Vertical physics (with Low Gravity & Super Jump mods)
+      const gravity = modState && modState.lowGravity ? 10.0 : 26.0;
+      const jumpVel = modState && modState.superJump ? 13.2 : 8.4;
+
       if (this.flying) {
         let wishY = 0;
         if (this.keys.Space) wishY += 1;
@@ -314,10 +321,10 @@
           if (this.vy < -2.4) this.vy = -2.4;
         }
       } else {
-        this.vy -= 26.0 * clampedDt;
+        this.vy -= gravity * clampedDt;
         if (this.vy < -38) this.vy = -38;
         if (this.keys.Space && this.onGround) {
-          this.vy = 8.4;
+          this.vy = jumpVel;
           this.onGround = false;
           if (this.gameMode === "survival") this.exhaustion += 0.25;
         }
@@ -359,71 +366,87 @@
         this.onGround = false;
       } else {
         if (this.vy < 0) {
+          const impactSpeed = -this.vy;
           this.y = Math.floor(nextY) + 1.0001;
           while (this.collidesAt(this.x, this.y, this.z)) this.y += 1;
 
-          // Apply Survival fall damage if dropped > 3.5 blocks onto solid ground
-          if (this.gameMode === "survival" && this.fallStartY !== null) {
-            const drop = this.fallStartY - this.y;
-            if (drop > 3.5) {
-              const dmg = Math.floor(drop - 3);
-              if (dmg > 0) this.damage(dmg, "Fall Damage");
+          const landedBlock = this.world.getBlock(this.x, this.y - 0.2, this.z);
+          const landedDef = MC.BLOCK_DEF[landedBlock];
+
+          if (landedDef && landedDef.bouncy && !sneaking) {
+            // Bouncy Slime Block!
+            const bounceVel = Math.max(12.5, Math.min(20, impactSpeed * 0.92 + 5.0));
+            this.vy = bounceVel;
+            this.fallStartY = null;
+            this.onGround = false;
+          } else {
+            if (this.gameMode === "survival" && this.fallStartY !== null && !(modState && modState.lowGravity)) {
+              const drop = this.fallStartY - this.y;
+              if (drop > 3.5) {
+                const dmg = Math.floor(drop - 3);
+                if (dmg > 0) this.damage(dmg, "Fall Damage");
+              }
             }
+            this.fallStartY = null;
+            this.onGround = true;
+            this.vy = 0;
           }
-          this.fallStartY = null;
-          this.onGround = true;
+        } else {
+          this.vy = 0;
         }
-        this.vy = 0;
       }
 
       if (this.y < -8) this.spawn();
 
       // Survival hunger, healing, and underwater oxygen
       if (this.gameMode === "survival") {
-        if (wishLen > 0) {
-          this.exhaustion += (sprinting ? 0.38 : 0.08) * clampedDt;
-        }
-        if (this.exhaustion >= 4.0) {
-          this.exhaustion -= 4.0;
-          if (this.hunger > 0) this.hunger = Math.max(0, this.hunger - 1);
-        }
-
-        // Natural health regen when well-fed
-        if (this.hunger >= 17 && this.health < this.maxHealth) {
-          this.regenTimer += clampedDt;
-          if (this.regenTimer >= 2.6) {
-            this.regenTimer = 0;
-            this.health = Math.min(this.maxHealth, this.health + 1);
-            this.exhaustion += 1.0;
-          }
+        if (modState && modState.godMode) {
+          this.health = this.maxHealth;
+          this.hunger = this.maxHunger;
+          this.air = this.maxAir;
         } else {
-          this.regenTimer = 0;
-        }
-
-        // Starvation at 0 hunger
-        if (this.hunger === 0) {
-          this.starveTimer += clampedDt;
-          if (this.starveTimer >= 3.5) {
-            this.starveTimer = 0;
-            this.damage(1, "Starvation");
+          if (wishLen > 0) {
+            this.exhaustion += (sprinting ? 0.38 : 0.08) * clampedDt;
           }
-        } else {
-          this.starveTimer = 0;
-        }
+          if (this.exhaustion >= 4.0) {
+            this.exhaustion -= 4.0;
+            if (this.hunger > 0) this.hunger = Math.max(0, this.hunger - 1);
+          }
 
-        // Underwater air bubbles
-        if (this.isHeadUnderwater()) {
-          this.air = Math.max(0, this.air - 2.0 * clampedDt);
-          if (this.air <= 0) {
-            this.drownTimer += clampedDt;
-            if (this.drownTimer >= 1.2) {
-              this.drownTimer = 0;
-              this.damage(2, "Drowning");
+          if (this.hunger >= 17 && this.health < this.maxHealth) {
+            this.regenTimer += clampedDt;
+            if (this.regenTimer >= 2.6) {
+              this.regenTimer = 0;
+              this.health = Math.min(this.maxHealth, this.health + 1);
+              this.exhaustion += 1.0;
             }
+          } else {
+            this.regenTimer = 0;
           }
-        } else {
-          this.air = Math.min(this.maxAir, this.air + 7.0 * clampedDt);
-          this.drownTimer = 0;
+
+          if (this.hunger === 0) {
+            this.starveTimer += clampedDt;
+            if (this.starveTimer >= 3.5) {
+              this.starveTimer = 0;
+              this.damage(1, "Starvation");
+            }
+          } else {
+            this.starveTimer = 0;
+          }
+
+          if (this.isHeadUnderwater()) {
+            this.air = Math.max(0, this.air - 2.0 * clampedDt);
+            if (this.air <= 0) {
+              this.drownTimer += clampedDt;
+              if (this.drownTimer >= 1.2) {
+                this.drownTimer = 0;
+                this.damage(2, "Drowning");
+              }
+            }
+          } else {
+            this.air = Math.min(this.maxAir, this.air + 7.0 * clampedDt);
+            this.drownTimer = 0;
+          }
         }
       }
 
@@ -533,9 +556,10 @@
         return { inventoryChanged: true };
       }
 
-      if (this.gameMode === "creative") {
+      if (this.gameMode === "creative" || (this.mods && this.mods.state.instantMine)) {
         if (blockHit) {
           this.breakBlockAt(blockHit.block[0], blockHit.block[1], blockHit.block[2], blockHit.blockId);
+          return { inventoryChanged: true };
         }
       } else {
         this.mining = true;
@@ -560,6 +584,60 @@
         return { openVillager: entHit.entity };
       }
 
+      // 1b. Mod Gadget: Teleport Pearl (Ender Pearl)
+      if (heldDef && heldDef.toolType === "ender_pearl") {
+        if (this.mods && !this.mods.state.magicGadgets) {
+          this.toast("Enable Magic & Gadgets in Mods to use Teleport Pearl!");
+          return null;
+        }
+        const farHit = this.world.raycast(eye, look, 28, false);
+        if (farHit) {
+          const [tx, ty, tz] = farHit.adjacent;
+          if (!this.collidesAt(tx + 0.5, ty + 0.05, tz + 0.5)) {
+            this.x = tx + 0.5;
+            this.y = ty + 0.05;
+            this.z = tz + 0.5;
+            this.vy = 0;
+            this.fallStartY = null;
+            if (this.gameMode === "survival") this.inventory.consumeSelected(1);
+            this.toast("Teleported!");
+            return { inventoryChanged: true };
+          }
+        }
+        return null;
+      }
+
+      // 1c. Mod Gadget: Lightning Wand
+      if (heldDef && heldDef.toolType === "lightning_wand") {
+        if (this.mods && !this.mods.state.magicGadgets) {
+          this.toast("Enable Magic & Gadgets in Mods to use Lightning Wand!");
+          return null;
+        }
+        const farHit = this.world.raycast(eye, look, 36, true);
+        if (farHit && this.mods) {
+          this.mods.spawnLightning(farHit.block[0] + 0.5, farHit.block[1] + 1, farHit.block[2] + 0.5, entityManager, this);
+          this.toast("Lightning Strike!");
+        }
+        return null;
+      }
+
+      // 1d. Mod Item: Spawn Eggs!
+      if (heldDef && heldDef.spawnMob) {
+        if (this.mods && !this.mods.state.spawnEggs) {
+          this.toast("Enable Spawn Eggs in Mods to use spawn eggs!");
+          return null;
+        }
+        const eggHit = this.getTargetBlock(false);
+        if (eggHit && entityManager) {
+          const [sx, sy, sz] = eggHit.adjacent;
+          const mob = entityManager.spawnEntityAt(heldDef.spawnMob, sx + 0.5, sy + 0.05, sz + 0.5);
+          if (this.gameMode === "survival") this.inventory.consumeSelected(1);
+          this.toast(`Spawned ${mob.name}!`);
+          return { inventoryChanged: true };
+        }
+        return null;
+      }
+
       // 2. Empty Bucket scooping water
       if (heldDef && heldDef.toolType === "bucket") {
         const waterHit = this.getTargetBlock(true);
@@ -574,7 +652,7 @@
         }
       }
 
-      // 3. Interact with Chest or Crafting Table
+      // 3. Interact with Chest, Crafting Table, or Ignite TNT
       const hit = this.getTargetBlock(false);
       if (hit) {
         const targetDef = MC.BLOCK_DEF[hit.blockId];
@@ -583,6 +661,14 @@
         }
         if (targetDef && targetDef.interactive === "craft") {
           return { openInventory: true };
+        }
+        if (targetDef && targetDef.interactive === "tnt") {
+          if (this.mods && this.mods.igniteTnt(this.world, hit.block[0], hit.block[1], hit.block[2])) {
+            this.toast("TNT Ignited! Stand back!");
+            return null;
+          }
+          this.toast("Enable TNT & Explosives in Mods to ignite TNT!");
+          return null;
         }
       }
 

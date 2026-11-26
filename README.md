@@ -4,6 +4,7 @@ A personal 3D HTML/WebGL version of Minecraft with zero external dependencies.
 
 ## Features
 
+- **Mods & Add-ons Manager (`Mods` button / `M`)** — Built-in toggleable mods persisted in `localStorage`: **Spawn Eggs Pack** (Villager, Sheep, Zombie, protective **Iron Golem**), **TNT & Explosives** (chain-reacting craters), **Magic & Gadgets** (Teleport Pearl, Lightning Wand, bouncy Slime Blocks), **Moon Gravity**, **Super Speed**, **Super Jump**, **Instant Mine**, **God Mode**, and **Day / Sunset / Night** sky themes, plus 1-click Mod Kits!
 - **Flowing Water Physics** — Water flows downhill, cascades into waterfalls, spreads up to 7 blocks horizontally, forms infinite sources, shimmers with animated ripples, pushes players/NPCs downstream, and can be placed/scooped with a Water Bucket.
 - **Villages & Loot Chests** — Procedural **Oakbrook Village** with cobblestone pathways, a centerpiece water well, 3 timber/glass houses furnished with torches, crafting tables, and loot-filled 27-slot Chests, plus an irrigated wheat farm.
 - **3D Articulated NPCs** — Villagers (Farmer, Blacksmith, Builder — right-click to trade!), wandering Sheep, and hostile Zombies (chase and attack in Survival Mode; left-click to fight!).

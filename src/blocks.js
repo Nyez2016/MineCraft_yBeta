@@ -27,6 +27,8 @@
     COAL_ORE: 19,
     IRON_ORE: 20,
     FARMLAND: 21,
+    TNT: 22,
+    SLIME: 23,
   };
 
   // Non-block Item IDs (100+)
@@ -45,6 +47,13 @@
     WOOD_SWORD: 112,
     IRON_SWORD: 113,
     EMERALD: 114,
+    // Mod Items!
+    EGG_VILLAGER: 120,
+    EGG_SHEEP: 121,
+    EGG_ZOMBIE: 122,
+    EGG_GOLEM: 123,
+    ENDER_PEARL: 124,
+    LIGHTNING_WAND: 125,
   };
 
   // Atlas tile indices (16x16 grid of 16x16px tiles = 256x256px)
@@ -77,6 +86,9 @@
     COAL_ORE: 25,
     IRON_ORE: 26,
     FARMLAND_TOP: 27,
+    TNT_TOP: 28,
+    TNT_SIDE: 29,
+    SLIME: 30,
     // Item icons (row 2+)
     ICON_STICK: 32,
     ICON_APPLE: 33,
@@ -92,10 +104,14 @@
     ICON_WOOD_SWORD: 43,
     ICON_IRON_SWORD: 44,
     ICON_EMERALD: 45,
+    ICON_EGG_VILLAGER: 48,
+    ICON_EGG_SHEEP: 49,
+    ICON_EGG_ZOMBIE: 50,
+    ICON_EGG_GOLEM: 51,
+    ICON_ENDER_PEARL: 52,
+    ICON_LIGHTNING_WAND: 53,
   };
 
-  // Block definitions
-  // faces: [top (+Y), bottom (-Y), north/south/east/west (or 6-entry array if front differs)]
   const BLOCK_DEF = {
     [BLOCK.AIR]: {
       id: BLOCK.AIR,
@@ -339,9 +355,31 @@
       faces: [TILE.FARMLAND_TOP, TILE.DIRT, TILE.DIRT],
       iconTile: TILE.FARMLAND_TOP,
     },
+    [BLOCK.TNT]: {
+      id: BLOCK.TNT,
+      name: "TNT",
+      solid: true,
+      transparent: false,
+      occludes: true,
+      interactive: "tnt",
+      hardness: 0.35,
+      faces: [TILE.TNT_TOP, TILE.TNT_TOP, TILE.TNT_SIDE],
+      iconTile: TILE.TNT_SIDE,
+    },
+    [BLOCK.SLIME]: {
+      id: BLOCK.SLIME,
+      name: "Slime Block",
+      solid: true,
+      transparent: false,
+      occludes: true,
+      bouncy: true,
+      hardness: 0.25,
+      faces: [TILE.SLIME, TILE.SLIME, TILE.SLIME],
+      iconTile: TILE.SLIME,
+    },
   };
 
-  // Unified Item Definitions (includes all placeable blocks + tools + food + materials)
+  // Unified Item Definitions
   const ITEM_DEF = {};
   for (const key in BLOCK_DEF) {
     const def = BLOCK_DEF[key];
@@ -357,12 +395,7 @@
   }
 
   Object.assign(ITEM_DEF, {
-    [ITEM.STICK]: {
-      id: ITEM.STICK,
-      name: "Stick",
-      maxStack: 64,
-      iconTile: TILE.ICON_STICK,
-    },
+    [ITEM.STICK]: { id: ITEM.STICK, name: "Stick", maxStack: 64, iconTile: TILE.ICON_STICK },
     [ITEM.APPLE]: {
       id: ITEM.APPLE,
       name: "Apple",
@@ -377,36 +410,11 @@
       food: { hunger: 6, health: 4 },
       iconTile: TILE.ICON_BREAD,
     },
-    [ITEM.WHEAT_ITEM]: {
-      id: ITEM.WHEAT_ITEM,
-      name: "Wheat",
-      maxStack: 64,
-      iconTile: TILE.ICON_WHEAT,
-    },
-    [ITEM.COAL]: {
-      id: ITEM.COAL,
-      name: "Coal",
-      maxStack: 64,
-      iconTile: TILE.ICON_COAL,
-    },
-    [ITEM.IRON_INGOT]: {
-      id: ITEM.IRON_INGOT,
-      name: "Iron Ingot",
-      maxStack: 64,
-      iconTile: TILE.ICON_IRON,
-    },
-    [ITEM.DIAMOND]: {
-      id: ITEM.DIAMOND,
-      name: "Diamond",
-      maxStack: 64,
-      iconTile: TILE.ICON_DIAMOND,
-    },
-    [ITEM.EMERALD]: {
-      id: ITEM.EMERALD,
-      name: "Emerald",
-      maxStack: 64,
-      iconTile: TILE.ICON_EMERALD,
-    },
+    [ITEM.WHEAT_ITEM]: { id: ITEM.WHEAT_ITEM, name: "Wheat", maxStack: 64, iconTile: TILE.ICON_WHEAT },
+    [ITEM.COAL]: { id: ITEM.COAL, name: "Coal", maxStack: 64, iconTile: TILE.ICON_COAL },
+    [ITEM.IRON_INGOT]: { id: ITEM.IRON_INGOT, name: "Iron Ingot", maxStack: 64, iconTile: TILE.ICON_IRON },
+    [ITEM.DIAMOND]: { id: ITEM.DIAMOND, name: "Diamond", maxStack: 64, iconTile: TILE.ICON_DIAMOND },
+    [ITEM.EMERALD]: { id: ITEM.EMERALD, name: "Emerald", maxStack: 64, iconTile: TILE.ICON_EMERALD },
     [ITEM.BUCKET]: {
       id: ITEM.BUCKET,
       name: "Empty Bucket",
@@ -455,9 +463,59 @@
       damage: 8,
       iconTile: TILE.ICON_IRON_SWORD,
     },
+    // --- Mod Items ---
+    [ITEM.EGG_VILLAGER]: {
+      id: ITEM.EGG_VILLAGER,
+      name: "Spawn Villager",
+      maxStack: 64,
+      spawnMob: "villager",
+      modKey: "spawnEggs",
+      iconTile: TILE.ICON_EGG_VILLAGER,
+    },
+    [ITEM.EGG_SHEEP]: {
+      id: ITEM.EGG_SHEEP,
+      name: "Spawn Sheep",
+      maxStack: 64,
+      spawnMob: "sheep",
+      modKey: "spawnEggs",
+      iconTile: TILE.ICON_EGG_SHEEP,
+    },
+    [ITEM.EGG_ZOMBIE]: {
+      id: ITEM.EGG_ZOMBIE,
+      name: "Spawn Zombie",
+      maxStack: 64,
+      spawnMob: "zombie",
+      modKey: "spawnEggs",
+      iconTile: TILE.ICON_EGG_ZOMBIE,
+    },
+    [ITEM.EGG_GOLEM]: {
+      id: ITEM.EGG_GOLEM,
+      name: "Spawn Iron Golem",
+      maxStack: 64,
+      spawnMob: "golem",
+      modKey: "spawnEggs",
+      iconTile: TILE.ICON_EGG_GOLEM,
+    },
+    [ITEM.ENDER_PEARL]: {
+      id: ITEM.ENDER_PEARL,
+      name: "Teleport Pearl",
+      maxStack: 16,
+      toolType: "ender_pearl",
+      modKey: "magicGadgets",
+      iconTile: TILE.ICON_ENDER_PEARL,
+    },
+    [ITEM.LIGHTNING_WAND]: {
+      id: ITEM.LIGHTNING_WAND,
+      name: "Lightning Wand",
+      maxStack: 1,
+      toolType: "lightning_wand",
+      damage: 6,
+      modKey: "magicGadgets",
+      iconTile: TILE.ICON_LIGHTNING_WAND,
+    },
   });
 
-  const CREATIVE_CATALOG = [
+  const BASE_CREATIVE_CATALOG = [
     BLOCK.GRASS,
     BLOCK.DIRT,
     BLOCK.STONE,
@@ -482,86 +540,77 @@
     ITEM.EMERALD,
   ];
 
+  function getCreativeCatalog(mods) {
+    const list = BASE_CREATIVE_CATALOG.slice();
+    if (!mods || mods.state.spawnEggs) {
+      list.push(ITEM.EGG_VILLAGER, ITEM.EGG_SHEEP, ITEM.EGG_ZOMBIE, ITEM.EGG_GOLEM);
+    }
+    if (!mods || mods.state.tntMod) {
+      list.push(BLOCK.TNT);
+    }
+    if (!mods || mods.state.magicGadgets) {
+      list.push(ITEM.ENDER_PEARL, ITEM.LIGHTNING_WAND, BLOCK.SLIME);
+    }
+    return list;
+  }
+
   const RECIPES = [
-    {
-      name: "Oak Planks",
-      output: { id: BLOCK.OAK_PLANKS, count: 4 },
-      ingredients: [{ id: BLOCK.OAK_LOG, count: 1 }],
-    },
-    {
-      name: "Sticks",
-      output: { id: ITEM.STICK, count: 4 },
-      ingredients: [{ id: BLOCK.OAK_PLANKS, count: 2 }],
-    },
-    {
-      name: "Crafting Table",
-      output: { id: BLOCK.CRAFTING_TABLE, count: 1 },
-      ingredients: [{ id: BLOCK.OAK_PLANKS, count: 4 }],
-    },
-    {
-      name: "Chest",
-      output: { id: BLOCK.CHEST, count: 1 },
-      ingredients: [{ id: BLOCK.OAK_PLANKS, count: 8 }],
-    },
+    { name: "Oak Planks", output: { id: BLOCK.OAK_PLANKS, count: 4 }, ingredients: [{ id: BLOCK.OAK_LOG, count: 1 }] },
+    { name: "Sticks", output: { id: ITEM.STICK, count: 4 }, ingredients: [{ id: BLOCK.OAK_PLANKS, count: 2 }] },
+    { name: "Crafting Table", output: { id: BLOCK.CRAFTING_TABLE, count: 1 }, ingredients: [{ id: BLOCK.OAK_PLANKS, count: 4 }] },
+    { name: "Chest", output: { id: BLOCK.CHEST, count: 1 }, ingredients: [{ id: BLOCK.OAK_PLANKS, count: 8 }] },
     {
       name: "Torches",
       output: { id: BLOCK.TORCH, count: 4 },
-      ingredients: [
-        { id: ITEM.COAL, count: 1 },
-        { id: ITEM.STICK, count: 1 },
-      ],
+      ingredients: [{ id: ITEM.COAL, count: 1 }, { id: ITEM.STICK, count: 1 }],
     },
     {
       name: "Wood Pickaxe",
       output: { id: ITEM.WOOD_PICKAXE, count: 1 },
-      ingredients: [
-        { id: BLOCK.OAK_PLANKS, count: 3 },
-        { id: ITEM.STICK, count: 2 },
-      ],
+      ingredients: [{ id: BLOCK.OAK_PLANKS, count: 3 }, { id: ITEM.STICK, count: 2 }],
     },
     {
       name: "Stone Pickaxe",
       output: { id: ITEM.STONE_PICKAXE, count: 1 },
-      ingredients: [
-        { id: BLOCK.COBBLESTONE, count: 3 },
-        { id: ITEM.STICK, count: 2 },
-      ],
+      ingredients: [{ id: BLOCK.COBBLESTONE, count: 3 }, { id: ITEM.STICK, count: 2 }],
     },
     {
       name: "Wood Sword",
       output: { id: ITEM.WOOD_SWORD, count: 1 },
-      ingredients: [
-        { id: BLOCK.OAK_PLANKS, count: 2 },
-        { id: ITEM.STICK, count: 1 },
-      ],
+      ingredients: [{ id: BLOCK.OAK_PLANKS, count: 2 }, { id: ITEM.STICK, count: 1 }],
     },
     {
       name: "Iron Sword",
       output: { id: ITEM.IRON_SWORD, count: 1 },
-      ingredients: [
-        { id: ITEM.IRON_INGOT, count: 2 },
-        { id: ITEM.STICK, count: 1 },
-      ],
+      ingredients: [{ id: ITEM.IRON_INGOT, count: 2 }, { id: ITEM.STICK, count: 1 }],
+    },
+    { name: "Bread", output: { id: ITEM.BREAD, count: 1 }, ingredients: [{ id: ITEM.WHEAT_ITEM, count: 3 }] },
+    { name: "Empty Bucket", output: { id: ITEM.BUCKET, count: 1 }, ingredients: [{ id: ITEM.IRON_INGOT, count: 3 }] },
+    { name: "Glass", output: { id: BLOCK.GLASS, count: 4 }, ingredients: [{ id: BLOCK.SAND, count: 4 }] },
+    { name: "Bricks", output: { id: BLOCK.BRICK, count: 4 }, ingredients: [{ id: BLOCK.COBBLESTONE, count: 4 }] },
+    {
+      name: "TNT (Mod)",
+      modKey: "tntMod",
+      output: { id: BLOCK.TNT, count: 2 },
+      ingredients: [{ id: BLOCK.SAND, count: 4 }, { id: ITEM.COAL, count: 2 }],
     },
     {
-      name: "Bread",
-      output: { id: ITEM.BREAD, count: 1 },
-      ingredients: [{ id: ITEM.WHEAT_ITEM, count: 3 }],
+      name: "Slime Block (Mod)",
+      modKey: "magicGadgets",
+      output: { id: BLOCK.SLIME, count: 2 },
+      ingredients: [{ id: BLOCK.OAK_LEAVES, count: 4 }, { id: ITEM.EMERALD, count: 1 }],
     },
     {
-      name: "Empty Bucket",
-      output: { id: ITEM.BUCKET, count: 1 },
-      ingredients: [{ id: ITEM.IRON_INGOT, count: 3 }],
+      name: "Teleport Pearl (Mod)",
+      modKey: "magicGadgets",
+      output: { id: ITEM.ENDER_PEARL, count: 2 },
+      ingredients: [{ id: ITEM.EMERALD, count: 1 }, { id: ITEM.DIAMOND, count: 1 }],
     },
     {
-      name: "Glass",
-      output: { id: BLOCK.GLASS, count: 4 },
-      ingredients: [{ id: BLOCK.SAND, count: 4 }],
-    },
-    {
-      name: "Bricks",
-      output: { id: BLOCK.BRICK, count: 4 },
-      ingredients: [{ id: BLOCK.COBBLESTONE, count: 4 }],
+      name: "Lightning Wand (Mod)",
+      modKey: "magicGadgets",
+      output: { id: ITEM.LIGHTNING_WAND, count: 1 },
+      ingredients: [{ id: ITEM.DIAMOND, count: 1 }, { id: ITEM.STICK, count: 2 }],
     },
   ];
 
@@ -606,6 +655,25 @@
     });
   }
 
+  const EGG_PATTERN = [
+    "................",
+    "......oooo......",
+    ".....oBBBBoo....",
+    "....oBssBBBo....",
+    "...oBBssBBBBo...",
+    "...oBBBBBBsso...",
+    "..oBBBBBBBsBBo..",
+    "..oBsBBBBBBBBo..",
+    "..oBssBBBBBBBo..",
+    "..oBBBBsBBBBBo..",
+    "..oBBBBssBBBBo..",
+    "...oBBBBBBBBo...",
+    "...oBBsBBBBBo...",
+    "....oBBBBBBoo...",
+    ".....oooooo.....",
+    "................",
+  ];
+
   function createTextureAtlas() {
     const canvas = document.createElement("canvas");
     canvas.width = ATLAS_TILES_PER_ROW * TILE_SIZE;
@@ -632,13 +700,11 @@
     drawTile(ctx, TILE.GRASS_SIDE, (x, y) => {
       const edge = 3 + Math.floor(hash2(x, 0, 31) * 3);
       if (y < edge) {
-        const n = hash2(x, y, 37);
-        const v = (n - 0.5) * 28;
+        const v = (hash2(x, y, 37) - 0.5) * 28;
         return rgb(88 + v, 156 + v, 54 + v * 0.6);
       }
       if (y === edge && hash2(x, y, 41) > 0.45) return rgb(76, 134, 46);
-      const n = hash2(x, y, 23);
-      const v = (n - 0.5) * 30;
+      const v = (hash2(x, y, 23) - 0.5) * 30;
       return rgb(134 + v, 96 + v * 0.85, 67 + v * 0.7);
     });
 
@@ -668,8 +734,7 @@
     // 6: Oak Log Side
     drawTile(ctx, TILE.LOG_SIDE, (x, y) => {
       const barkRidge = (x % 3 === 0 ? -16 : 6) + (hash2(x, Math.floor(y / 2), 71) - 0.5) * 26;
-      const fine = (hash2(x, y, 73) - 0.5) * 14;
-      const v = barkRidge + fine;
+      const v = barkRidge + (hash2(x, y, 73) - 0.5) * 14;
       return rgb(104 + v, 81 + v * 0.82, 52 + v * 0.65);
     });
 
@@ -697,9 +762,8 @@
     // 9: Oak Planks
     drawTile(ctx, TILE.PLANKS, (x, y) => {
       const row = Math.floor(y / 4);
-      const seamH = y % 4 === 0;
       const jointX = row % 2 === 0 ? 7 : 15;
-      if (seamH || x === jointX) return rgb(120, 92, 54);
+      if (y % 4 === 0 || x === jointX) return rgb(120, 92, 54);
       const grain = (hash2(Math.floor(x / 3), y, 101) - 0.5) * 18;
       const rowTint = (row - 1.5) * 5;
       return rgb(168 + grain + rowTint, 134 + grain * 0.85 + rowTint, 84 + grain * 0.65 + rowTint);
@@ -707,12 +771,9 @@
 
     // 10: Cobblestone
     drawTile(ctx, TILE.COBBLE, (x, y) => {
-      const cellX = Math.floor(x / 4);
-      const cellY = Math.floor(y / 4);
       const border = x % 4 === 0 || y % 4 === 0;
-      const stoneShade = (hash2(cellX, cellY, 103) - 0.5) * 44;
-      const micro = (hash2(x, y, 107) - 0.5) * 18;
-      const v = 122 + stoneShade + micro + (border ? -32 : 0);
+      const stoneShade = (hash2(Math.floor(x / 4), Math.floor(y / 4), 103) - 0.5) * 44;
+      const v = 122 + stoneShade + (hash2(x, y, 107) - 0.5) * 18 + (border ? -32 : 0);
       return rgb(v, v, v + 2);
     });
 
@@ -724,8 +785,7 @@
         const m = (hash2(x, y, 109) - 0.5) * 14;
         return rgb(202 + m, 198 + m, 190 + m);
       }
-      const brickId = Math.floor((x + offset) / 8);
-      const brickTint = (hash2(brickId, row, 113) - 0.5) * 28;
+      const brickTint = (hash2(Math.floor((x + offset) / 8), row, 113) - 0.5) * 28;
       const n = (hash2(x, y, 127) - 0.5) * 16;
       return rgb(164 + brickTint + n, 76 + brickTint * 0.5 + n * 0.6, 58 + brickTint * 0.4 + n * 0.5);
     });
@@ -767,7 +827,7 @@
       return rgb(v, v, v + 3);
     });
 
-    // 16: Chest Top
+    // 16-18: Chest
     drawTile(ctx, TILE.CHEST_TOP, (x, y) => {
       if (x === 0 || x === 15 || y === 0 || y === 15) return rgb(64, 42, 18);
       if (x === 1 || x === 14 || y === 1 || y === 14) return rgb(110, 74, 34);
@@ -775,8 +835,6 @@
       const plank = y % 4 === 0 ? -16 : 0;
       return rgb(164 + n + plank, 114 + n * 0.8 + plank, 52 + n * 0.5 + plank);
     });
-
-    // 17: Chest Side
     drawTile(ctx, TILE.CHEST_SIDE, (x, y) => {
       if (x === 0 || x === 15 || y === 0 || y === 15) return rgb(62, 40, 18);
       if (y === 5) return rgb(52, 34, 15);
@@ -784,8 +842,6 @@
       const n = (hash2(x, y, 163) - 0.5) * 18;
       return rgb(158 + n, 108 + n * 0.8, 48 + n * 0.5);
     });
-
-    // 18: Chest Front (with silver/gold latch!)
     drawTile(ctx, TILE.CHEST_FRONT, (x, y) => {
       if (x >= 6 && x <= 9 && y >= 4 && y <= 8) {
         if (x === 6 || x === 9 || y === 4 || y === 8) return rgb(96, 86, 62);
@@ -798,35 +854,27 @@
       return rgb(162 + n, 112 + n * 0.8, 50 + n * 0.5);
     });
 
-    // 19: Crafting Table Top (3x3 grid)
+    // 19-20: Crafting Table
     drawTile(ctx, TILE.CRAFT_TOP, (x, y) => {
       if (x === 0 || x === 15 || y === 0 || y === 15) return rgb(86, 54, 28);
       if (x === 5 || x === 10 || y === 5 || y === 10) return rgb(72, 46, 24);
       const n = (hash2(x, y, 173) - 0.5) * 14;
       return rgb(166 + n, 114 + n * 0.8, 66 + n * 0.6);
     });
-
-    // 20: Crafting Table Side
     drawTile(ctx, TILE.CRAFT_SIDE, (x, y) => {
       if (y < 3) return rgb(120, 74, 38);
-      if ((x >= 3 && x <= 5 && y >= 5 && y <= 12) || (x >= 10 && x <= 12 && y >= 6 && y <= 11)) {
-        return rgb(76, 78, 86); // tools on side
-      }
-      const row = Math.floor(y / 4);
+      if ((x >= 3 && x <= 5 && y >= 5 && y <= 12) || (x >= 10 && x <= 12 && y >= 6 && y <= 11)) return rgb(76, 78, 86);
       if (y % 4 === 0) return rgb(110, 82, 48);
-      const n = (hash2(x, y, 179) - 0.5) * 16 + row * 2;
+      const n = (hash2(x, y, 179) - 0.5) * 16;
       return rgb(164 + n, 128 + n * 0.85, 80 + n * 0.65);
     });
 
-    // 21: Village Path Top
+    // 21-22: Village Path
     drawTile(ctx, TILE.PATH_TOP, (x, y) => {
-      const n = hash2(x, y, 181);
       const pebble = hash2(x, y, 191) > 0.85 ? -18 : 0;
-      const v = (n - 0.5) * 26 + pebble;
+      const v = (hash2(x, y, 181) - 0.5) * 26 + pebble;
       return rgb(190 + v, 164 + v * 0.9, 108 + v * 0.75);
     });
-
-    // 22: Village Path Side
     drawTile(ctx, TILE.PATH_SIDE, (x, y) => {
       if (y < 3) {
         const v = (hash2(x, y, 181) - 0.5) * 20;
@@ -836,7 +884,7 @@
       return rgb(134 + v, 96 + v * 0.85, 67 + v * 0.7);
     });
 
-    // 23: Wheat Crop (cutout golden stalks)
+    // 23-27: Wheat, Torch, Coal Ore, Iron Ore, Farmland
     drawTile(ctx, TILE.WHEAT, (x, y) => {
       const stalk = x === 2 || x === 5 || x === 8 || x === 11 || x === 14;
       const head = y >= 2 && y <= 7 && (x % 3 === 2 || (y >= 3 && y <= 6 && x % 3 === 1));
@@ -850,8 +898,6 @@
       }
       return rgb(0, 0, 0, 0);
     });
-
-    // 24: Torch
     drawTile(ctx, TILE.TORCH, (x, y) => {
       if (x >= 6 && x <= 9 && y >= 2 && y <= 5) {
         if (x >= 7 && x <= 8 && y >= 3 && y <= 4) return rgb(255, 246, 170, 1);
@@ -863,8 +909,6 @@
       }
       return rgb(0, 0, 0, 0);
     });
-
-    // 25: Coal Ore
     drawTile(ctx, TILE.COAL_ORE, (x, y) => {
       const speck =
         (x >= 3 && x <= 5 && y >= 3 && y <= 5) ||
@@ -875,8 +919,6 @@
       const v = (hash2(x, y, 47) - 0.5) * 26;
       return rgb(128 + v, 128 + v, 130 + v);
     });
-
-    // 26: Iron Ore
     drawTile(ctx, TILE.IRON_ORE, (x, y) => {
       const speck =
         (x >= 3 && x <= 5 && y >= 4 && y <= 6) ||
@@ -887,350 +929,168 @@
       const v = (hash2(x, y, 47) - 0.5) * 26;
       return rgb(128 + v, 128 + v, 130 + v);
     });
-
-    // 27: Farmland Top
     drawTile(ctx, TILE.FARMLAND_TOP, (x, y) => {
       const furrow = y % 4 === 1 ? -22 : 0;
       const v = (hash2(x, y, 227) - 0.5) * 22 + furrow;
       return rgb(98 + v, 64 + v * 0.8, 38 + v * 0.6);
     });
 
+    // 28: TNT Top
+    drawTile(ctx, TILE.TNT_TOP, (x, y) => {
+      if (x >= 7 && x <= 8 && y >= 7 && y <= 8) return rgb(36, 36, 36);
+      const ring = x % 4 === 0 || y % 4 === 0 ? -24 : 0;
+      const v = (hash2(x, y, 233) - 0.5) * 18 + ring;
+      return rgb(206 + v, 60 + v * 0.4, 46 + v * 0.4);
+    });
+
+    // 29: TNT Side (classic red + white band + pixel "TNT")
+    drawTile(ctx, TILE.TNT_SIDE, (x, y) => {
+      if (y >= 5 && y <= 10) {
+        // Pixel letters T N T
+        const t1 = (y === 6 && x >= 1 && x <= 5) || (y >= 6 && y <= 9 && x === 3);
+        const n1 =
+          (y >= 6 && y <= 9 && (x === 7 || x === 10)) ||
+          (y === 7 && x === 8) ||
+          (y === 8 && x === 9);
+        const t2 = (y === 6 && x >= 11 && x <= 14) || (y >= 6 && y <= 9 && x === 12);
+        if (t1 || n1 || t2) return rgb(24, 24, 24);
+        return rgb(242, 242, 238);
+      }
+      const stripe = x % 4 === 0 ? -26 : 0;
+      const v = (hash2(x, y, 239) - 0.5) * 18 + stripe;
+      return rgb(214 + v, 46 + v * 0.4, 38 + v * 0.4);
+    });
+
+    // 30: Slime Block (vibrant bouncy green!)
+    drawTile(ctx, TILE.SLIME, (x, y) => {
+      const border = x === 0 || x === 15 || y === 0 || y === 15;
+      const core = x >= 3 && x <= 12 && y >= 3 && y <= 12;
+      const shine = (x === 4 && y === 4) || (x === 5 && y === 4) || (x === 4 && y === 5);
+      if (shine) return rgb(214, 255, 198);
+      const n = (hash2(x, y, 241) - 0.5) * 20;
+      if (border) return rgb(86 + n, 178 + n, 72 + n);
+      if (core) return rgb(118 + n, 224 + n, 92 + n);
+      return rgb(138 + n, 236 + n, 114 + n);
+    });
+
     // --- Item Sprites ---
-    drawSprite(
-      ctx,
-      TILE.ICON_STICK,
-      [
-        "................",
-        "................",
-        "...........bb...",
-        "..........bBB...",
-        ".........bBB....",
-        "........bBB.....",
-        ".......bBB......",
-        "......bBB.......",
-        ".....bBB........",
-        "....bBB.........",
-        "...bBB..........",
-        "..bBB...........",
-        "..bb............",
-        "................",
-        "................",
-        "................",
-      ],
-      { b: "#6e4b26", B: "#a4743c" }
-    );
+    drawSprite(ctx, TILE.ICON_STICK, [
+      "................","................","...........bb...","..........bBB...",
+      ".........bBB....","........bBB.....",".......bBB......","......bBB.......",
+      ".....bBB........","....bBB.........","...bBB..........","..bBB...........",
+      "..bb............","................","................","................",
+    ], { b: "#6e4b26", B: "#a4743c" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_APPLE,
-      [
-        "................",
-        "........gg......",
-        ".......gS.......",
-        ".......S........",
-        ".....rrrrrr.....",
-        "....rRRhRRrr....",
-        "...rRRhhRRRrr...",
-        "...rRRRRRRRRr...",
-        "...rRRRRRRRRr...",
-        "...rRRRRRRRRr...",
-        "....rRRRRRRr....",
-        "....rRRRRRRr....",
-        ".....rRRRRr.....",
-        "......rrrr......",
-        "................",
-        "................",
-      ],
-      { g: "#4da636", S: "#6e4b26", r: "#a61c1c", R: "#e03131", h: "#ff8585" }
-    );
+    drawSprite(ctx, TILE.ICON_APPLE, [
+      "................","........gg......",".......gS.......",".......S........",
+      ".....rrrrrr.....","....rRRhRRrr....","...rRRhhRRRrr...","...rRRRRRRRRr...",
+      "...rRRRRRRRRr...","...rRRRRRRRRr...","....rRRRRRRr....","....rRRRRRRr....",
+      ".....rRRRRr.....","......rrrr......","................","................",
+    ], { g: "#4da636", S: "#6e4b26", r: "#a61c1c", R: "#e03131", h: "#ff8585" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_BREAD,
-      [
-        "................",
-        "................",
-        "................",
-        "......bbbb......",
-        "....bbBBBBbb....",
-        "...bBBhBBhBBb...",
-        "..bBBBhBBhBBBb..",
-        "..bBBBBBBBBBBb..",
-        "..bBBBBBBBBBBb..",
-        "..bddBBBBBBddb..",
-        "...bddddddddb...",
-        "....bbbbbbbb....",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { b: "#7a4a18", d: "#a86b28", B: "#d99e42", h: "#f0c878" }
-    );
+    drawSprite(ctx, TILE.ICON_BREAD, [
+      "................","................","................","......bbbb......",
+      "....bbBBBBbb....","...bBBhBBhBBb...","..bBBBhBBhBBBb..","..bBBBBBBBBBBb..",
+      "..bBBBBBBBBBBb..","..bddBBBBBBddb..","...bddddddddb...","....bbbbbbbb....",
+      "................","................","................","................",
+    ], { b: "#7a4a18", d: "#a86b28", B: "#d99e42", h: "#f0c878" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_WHEAT,
-      [
-        "................",
-        "..........yy....",
-        ".........yYYy...",
-        "........yYYy....",
-        ".......yYYy.....",
-        "......yYYy......",
-        ".....yYYy.......",
-        "....yYYy........",
-        "....gGG.........",
-        "...gGG..........",
-        "..gGG...........",
-        "..gG............",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { y: "#b89624", Y: "#eed048", g: "#788424", G: "#a4b038" }
-    );
+    drawSprite(ctx, TILE.ICON_WHEAT, [
+      "................","..........yy....",".........yYYy...","........yYYy....",
+      ".......yYYy.....","......yYYy......",".....yYYy.......","....yYYy........",
+      "....gGG.........","...gGG..........","..gGG...........","..gG............",
+      "................","................","................","................",
+    ], { y: "#b89624", Y: "#eed048", g: "#788424", G: "#a4b038" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_COAL,
-      [
-        "................",
-        "................",
-        "................",
-        ".....cccccc.....",
-        "....cCCddCCc....",
-        "...cCCCdCCCCc...",
-        "...cCCCCCCCCc...",
-        "...cCCdCCCCCc...",
-        "....cCCCCCCc....",
-        "....cCCCCCc.....",
-        ".....ccccc......",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { c: "#16161a", C: "#2e2e36", d: "#4e4e58" }
-    );
+    drawSprite(ctx, TILE.ICON_COAL, [
+      "................","................","................",".....cccccc.....",
+      "....cCCddCCc....","...cCCCdCCCCc...","...cCCCCCCCCc...","...cCCdCCCCCc...",
+      "....cCCCCCCc....","....cCCCCCc.....",".....ccccc......","................",
+      "................","................","................","................",
+    ], { c: "#16161a", C: "#2e2e36", d: "#4e4e58" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_IRON,
-      [
-        "................",
-        "................",
-        "................",
-        "......gggggg....",
-        "....ggHHHHHHg...",
-        "...gHHHHHHHHg...",
-        "..gHHHHgggggg...",
-        "..gHHHgggggg....",
-        "..ggggggggg.....",
-        "...ggggggg......",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { g: "#8e929a", H: "#e2e6ee" }
-    );
+    drawSprite(ctx, TILE.ICON_IRON, [
+      "................","................","................","......gggggg....",
+      "....ggHHHHHHg...","...gHHHHHHHHg...","..gHHHHgggggg...","..gHHHgggggg....",
+      "..ggggggggg.....","...ggggggg......","................","................",
+      "................","................","................","................",
+    ], { g: "#8e929a", H: "#e2e6ee" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_DIAMOND,
-      [
-        "................",
-        "................",
-        "......bbbb......",
-        "....bbDDDDbb....",
-        "...bDDhhDDDDb...",
-        "..bDDhhhDDDDDb..",
-        "..bDDDDDDDDDDb..",
-        "..bDDDDDDDDDDb..",
-        "...bDDDDDDDDb...",
-        "....bDDDDDDb....",
-        ".....bDDDDb.....",
-        "......bbbb......",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { b: "#1d9eb0", D: "#4ce8f4", h: "#c8fcff" }
-    );
+    drawSprite(ctx, TILE.ICON_DIAMOND, [
+      "................","................","......bbbb......","....bbDDDDbb....",
+      "...bDDhhDDDDb...","..bDDhhhDDDDDb..","..bDDDDDDDDDDb..","..bDDDDDDDDDDb..",
+      "...bDDDDDDDDb...","....bDDDDDDb....",".....bDDDDb.....","......bbbb......",
+      "................","................","................","................",
+    ], { b: "#1d9eb0", D: "#4ce8f4", h: "#c8fcff" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_EMERALD,
-      [
-        "................",
-        "................",
-        "......gggg......",
-        ".....gEEEEg.....",
-        "....gEhhEEEg....",
-        "...gEEhhEEEEg...",
-        "...gEEEEEEEEg...",
-        "...gEEEEEEEEg...",
-        "...gEEEEEEEEg...",
-        "....gEEEEEEg....",
-        ".....gEEEEg.....",
-        "......gggg......",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { g: "#137a38", E: "#2ee068", h: "#a8ffbf" }
-    );
+    drawSprite(ctx, TILE.ICON_EMERALD, [
+      "................","................","......gggg......",".....gEEEEg.....",
+      "....gEhhEEEg....","...gEEhhEEEEg...","...gEEEEEEEEg...","...gEEEEEEEEg...",
+      "...gEEEEEEEEg...","....gEEEEEEg....",".....gEEEEg.....","......gggg......",
+      "................","................","................","................",
+    ], { g: "#137a38", E: "#2ee068", h: "#a8ffbf" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_BUCKET,
-      [
-        "................",
-        "................",
-        "................",
-        "...gggggggggg...",
-        "..gHHHHHHHHHHg..",
-        "..gHddddddddHg..",
-        "..gHddddddddHg..",
-        "...gHHHHHHHHg...",
-        "...gHHHHHHHHg...",
-        "....gHHHHHHg....",
-        "....gHHHHHHg....",
-        ".....gggggg.....",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { g: "#6a6e76", H: "#cfd4dc", d: "#4e525a" }
-    );
+    drawSprite(ctx, TILE.ICON_BUCKET, [
+      "................","................","................","...gggggggggg...",
+      "..gHHHHHHHHHHg..","..gHddddddddHg..","..gHddddddddHg..","...gHHHHHHHHg...",
+      "...gHHHHHHHHg...","....gHHHHHHg....","....gHHHHHHg....",".....gggggg.....",
+      "................","................","................","................",
+    ], { g: "#6a6e76", H: "#cfd4dc", d: "#4e525a" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_WATER_BUCKET,
-      [
-        "................",
-        "................",
-        "................",
-        "...gggggggggg...",
-        "..gHHwwwwwwHHg..",
-        "..gHwwWWWWwwHg..",
-        "..gHwwwwwwwwHg..",
-        "...gHHHHHHHHg...",
-        "...gHHHHHHHHg...",
-        "....gHHHHHHg....",
-        "....gHHHHHHg....",
-        ".....gggggg.....",
-        "................",
-        "................",
-        "................",
-        "................",
-      ],
-      { g: "#6a6e76", H: "#cfd4dc", w: "#2a7ee0", W: "#66b8ff" }
-    );
+    drawSprite(ctx, TILE.ICON_WATER_BUCKET, [
+      "................","................","................","...gggggggggg...",
+      "..gHHwwwwwwHHg..","..gHwwWWWWwwHg..","..gHwwwwwwwwHg..","...gHHHHHHHHg...",
+      "...gHHHHHHHHg...","....gHHHHHHg....","....gHHHHHHg....",".....gggggg.....",
+      "................","................","................","................",
+    ], { g: "#6a6e76", H: "#cfd4dc", w: "#2a7ee0", W: "#66b8ff" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_WOOD_PICK,
-      [
-        "................",
-        ".....bbbbbbb....",
-        "....bBBBBBBBb...",
-        "....bb....bBBb..",
-        "..........bBBb..",
-        ".........bBBb...",
-        "........bBb.....",
-        ".......bBb......",
-        "......bBb.......",
-        ".....bBb........",
-        "....bBb.........",
-        "...bBb..........",
-        "..bBb...........",
-        "..bb............",
-        "................",
-        "................",
-      ],
-      { b: "#6c4824", B: "#b28246" }
-    );
+    drawSprite(ctx, TILE.ICON_WOOD_PICK, [
+      "................",".....bbbbbbb....","....bBBBBBBBb...","....bb....bBBb..",
+      "..........bBBb..",".........bBBb...","........bBb.....",".......bBb......",
+      "......bBb.......",".....bBb........","....bBb.........","...bBb..........",
+      "..bBb...........","..bb............","................","................",
+    ], { b: "#6c4824", B: "#b28246" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_STONE_PICK,
-      [
-        "................",
-        ".....sssssss....",
-        "....sSSSSSSSs...",
-        "....ss....sSSs..",
-        "..........sSSs..",
-        ".........bSSs...",
-        "........bBb.....",
-        ".......bBb......",
-        "......bBb.......",
-        ".....bBb........",
-        "....bBb.........",
-        "...bBb..........",
-        "..bBb...........",
-        "..bb............",
-        "................",
-        "................",
-      ],
-      { s: "#565a62", S: "#9ea4ae", b: "#6c4824", B: "#a6763c" }
-    );
+    drawSprite(ctx, TILE.ICON_STONE_PICK, [
+      "................",".....sssssss....","....sSSSSSSSs...","....ss....sSSs..",
+      "..........sSSs..",".........bSSs...","........bBb.....",".......bBb......",
+      "......bBb.......",".....bBb........","....bBb.........","...bBb..........",
+      "..bBb...........","..bb............","................","................",
+    ], { s: "#565a62", S: "#9ea4ae", b: "#6c4824", B: "#a6763c" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_WOOD_SWORD,
-      [
-        "................",
-        "............bb..",
-        "...........bBB..",
-        "..........bBB...",
-        ".........bBB....",
-        "........bBB.....",
-        ".......bBB......",
-        "....bb.bB.......",
-        ".....bBB........",
-        ".....bBBb.......",
-        "....bBb.bb......",
-        "...bBb..........",
-        "..bBb...........",
-        "..bb............",
-        "................",
-        "................",
-      ],
-      { b: "#6c4824", B: "#b88a4c" }
-    );
+    drawSprite(ctx, TILE.ICON_WOOD_SWORD, [
+      "................","............bb..","...........bBB..","..........bBB...",
+      ".........bBB....","........bBB.....",".......bBB......","....bb.bB.......",
+      ".....bBB........",".....bBBb.......","....bBb.bb......","...bBb..........",
+      "..bBb...........","..bb............","................","................",
+    ], { b: "#6c4824", B: "#b88a4c" });
 
-    drawSprite(
-      ctx,
-      TILE.ICON_IRON_SWORD,
-      [
-        "................",
-        "............ss..",
-        "...........sSS..",
-        "..........sSS...",
-        ".........sSS....",
-        "........sSS.....",
-        ".......sSS......",
-        "....gg.sS.......",
-        ".....gGG........",
-        ".....bGGg.......",
-        "....bBb.gg......",
-        "...bBb..........",
-        "..bBb...........",
-        "..bb............",
-        "................",
-        "................",
-      ],
-      { s: "#7a828e", S: "#e6ecf5", g: "#5a606a", G: "#9ca4b0", b: "#6c4824", B: "#a6763c" }
-    );
+    drawSprite(ctx, TILE.ICON_IRON_SWORD, [
+      "................","............ss..","...........sSS..","..........sSS...",
+      ".........sSS....","........sSS.....",".......sSS......","....gg.sS.......",
+      ".....gGG........",".....bGGg.......","....bBb.gg......","...bBb..........",
+      "..bBb...........","..bb............","................","................",
+    ], { s: "#7a828e", S: "#e6ecf5", g: "#5a606a", G: "#9ca4b0", b: "#6c4824", B: "#a6763c" });
+
+    // --- Spawn Eggs & Mod Gadget Icons ---
+    drawSprite(ctx, TILE.ICON_EGG_VILLAGER, EGG_PATTERN, { o: "#3a2210", B: "#8c5b38", s: "#d9a77c" });
+    drawSprite(ctx, TILE.ICON_EGG_SHEEP, EGG_PATTERN, { o: "#6e6258", B: "#f0ece4", s: "#ffb8c8" });
+    drawSprite(ctx, TILE.ICON_EGG_ZOMBIE, EGG_PATTERN, { o: "#10322e", B: "#209c96", s: "#64b848" });
+    drawSprite(ctx, TILE.ICON_EGG_GOLEM, EGG_PATTERN, { o: "#464a52", B: "#d6dbe2", s: "#4ca644" });
+
+    drawSprite(ctx, TILE.ICON_ENDER_PEARL, [
+      "................","................",".....pppppp.....","...ppPPPPPPpp...",
+      "..pPPPhhPPPPPp..","..pPPhhhPPPPPp..",".pPPPPhPPPPPPp..",".pPPPPPPPPPPPp..",
+      ".pPPPPPPPPPPPp..",".pPPPPPPPPPPPp..","..pPPPPPPPPPp...","..pPPPPPPPPPp...",
+      "...ppPPPPPPpp...",".....pppppp.....","................","................",
+    ], { p: "#1c0e36", P: "#7426c8", h: "#d89cff" });
+
+    drawSprite(ctx, TILE.ICON_LIGHTNING_WAND, [
+      "................","...........yy...","..........yYYy..",".........yYhhY..",
+      "........yYYYYy..",".........yyYy...","........bB.y....",".......bBB......",
+      "......bBB.......",".....bBB........","....bBB.........","...bBB..........",
+      "..bBB...........","..bb............","................","................",
+    ], { y: "#c8860a", Y: "#ffe036", h: "#ffffff", b: "#4c321a", B: "#966634" });
 
     return canvas;
   }
@@ -1252,7 +1112,7 @@
   MC.TILE = TILE;
   MC.BLOCK_DEF = BLOCK_DEF;
   MC.ITEM_DEF = ITEM_DEF;
-  MC.CREATIVE_CATALOG = CREATIVE_CATALOG;
+  MC.getCreativeCatalog = getCreativeCatalog;
   MC.RECIPES = RECIPES;
   MC.ATLAS_TILES_PER_ROW = ATLAS_TILES_PER_ROW;
   MC.TILE_SIZE = TILE_SIZE;

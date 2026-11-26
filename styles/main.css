@@ -590,6 +590,130 @@ body {
   margin-bottom: 18px;
 }
 
+.menu-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mc-btn.mod-btn {
+  background: #6741a8;
+  border-color: #3a2066;
+  border-top-color: #9a70e0;
+  border-left-color: #8459cc;
+}
+
+.mc-btn.mod-btn:hover:not(:disabled) {
+  background: #774ec0;
+}
+
+/* Mods Manager UI */
+.mods-intro {
+  font-size: 13px;
+  color: #c2cedf;
+  margin-bottom: 12px;
+}
+
+.mods-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 680px) {
+  .mods-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mod-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+}
+
+.mod-card.enabled {
+  background: rgba(96, 62, 168, 0.24);
+  border-color: rgba(164, 126, 240, 0.55);
+}
+
+.mod-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mod-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.mod-card-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #c5d1e2;
+}
+
+.mod-card-icons {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mod-card-icons img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.mod-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.mod-toggle-pill {
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  color: #b4becd;
+  cursor: pointer;
+}
+
+.mod-toggle-pill.on {
+  background: #4e9a34;
+  border-color: #8ee06e;
+  color: #ffffff;
+}
+
+.sky-theme-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.mods-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
 .mc-btn {
   padding: 11px 16px;
   font-size: 14.5px;

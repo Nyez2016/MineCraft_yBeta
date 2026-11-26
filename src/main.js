@@ -5,6 +5,7 @@
 
   const canvas = document.getElementById("game-canvas");
   const atlasCanvas = MC.createTextureAtlas();
+  const mods = new MC.ModManager();
   const ui = new MC.UI(atlasCanvas);
 
   let world = null;
@@ -40,9 +41,10 @@
       inventory.loadCreativeStarter();
     }
 
-    player = new MC.Player(world, inventory, currentGameMode);
+    mods.resetEffects();
+    player = new MC.Player(world, inventory, currentGameMode, mods);
     entityManager = new MC.EntityManager(world);
-    ui.bind(world, player, requestPlay);
+    ui.bind(world, player, mods, requestPlay);
   }
 
   function switchGameMode(mode) {
@@ -64,6 +66,10 @@
 
   // --- Menu & Modal Buttons ---
   ui.playBtn.addEventListener("click", requestPlay);
+
+  ui.modsBtn.addEventListener("click", () => {
+    ui.openMods(true);
+  });
 
   ui.newWorldBtn.addEventListener("click", () => {
     const seed = Math.floor(Math.random() * 1000000);
@@ -166,6 +172,17 @@
       return;
     }
 
+    if (e.code === "KeyM") {
+      e.preventDefault();
+      if (player.isDead) return;
+      if (ui.activeModal === "mods") {
+        ui.closeModal(true);
+      } else if (player.pointerLocked) {
+        ui.openMods(false);
+      }
+      return;
+    }
+
     if (e.code === "Escape" && ui.activeModal) {
       e.preventDefault();
       ui.closeModal(true);
@@ -222,10 +239,11 @@
       fpsTimer = 0;
     }
 
-    // Always tick flowing water & NPCs while playing (pause when menu/modal open)
+    // Always tick flowing water, mod effects & NPCs while playing
     const activePlay = player.pointerLocked && !ui.activeModal && !player.isDead;
     if (activePlay) {
       world.updateWater(dt);
+      mods.update(dt, world, entityManager, player);
       player.update(dt);
       entityManager.update(dt, player);
     }
@@ -243,7 +261,7 @@
 
     const targetHit = player.getTargetBlock(false);
     const entityHit = entityManager.raycastEntity(player.getEyePosition(), player.getLookDirection(), 4.5);
-    const underwater = renderer.render(player, targetHit, entityManager.entities, now / 1000);
+    const underwater = renderer.render(player, targetHit, entityManager.entities, now / 1000, mods);
     ui.updateFrameHUD(targetHit, entityHit, underwater);
 
     if (showDebug) {

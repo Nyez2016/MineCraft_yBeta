@@ -11,6 +11,7 @@
       // Elements
       this.menuOverlay = document.getElementById("menu-overlay");
       this.playBtn = document.getElementById("play-btn");
+      this.modsBtn = document.getElementById("mods-btn");
       this.newWorldBtn = document.getElementById("new-world-btn");
       this.survivalModeBtn = document.getElementById("mode-survival-btn");
       this.creativeModeBtn = document.getElementById("mode-creative-btn");
@@ -45,7 +46,8 @@
       this.deathReasonEl = document.getElementById("death-reason");
       this.respawnBtn = document.getElementById("respawn-btn");
 
-      this.activeModal = null; // null | "inventory" | "chest" | "villager"
+      this.activeModal = null; // null | "inventory" | "chest" | "villager" | "mods"
+      this.modsReturnToMenu = false;
       this.activeChestPos = null;
       this.activeVillager = null;
       this.heldStack = null; // { id, count } carried on cursor while modal is open
@@ -54,6 +56,7 @@
 
       this.player = null;
       this.world = null;
+      this.mods = null;
       this.onResumeRequest = null;
 
       this.modalCloseBtn.addEventListener("click", () => this.closeModal(true));
@@ -65,15 +68,23 @@
       });
     }
 
-    bind(world, player, onResumeRequest) {
+    bind(world, player, mods, onResumeRequest) {
       this.world = world;
       this.player = player;
+      this.mods = mods;
       this.onResumeRequest = onResumeRequest;
       this.player.onToast = (msg) => this.showToast(msg);
       this.lastStatSig = "";
       this.renderHotbar();
       this.updateModeButtons();
+      this.updateModsButton();
       this.updateSurvivalBars();
+    }
+
+    updateModsButton() {
+      if (!this.modsBtn || !this.mods) return;
+      const count = this.mods.getActiveCount();
+      this.modsBtn.textContent = count > 0 ? `Mods (${count} Active)` : "Mods";
     }
 
     getIconURL(itemId) {
@@ -208,10 +219,13 @@
         prompt = `Right-Click to Trade with ${entityHit.entity.name}`;
       } else if (entityHit && entityHit.entity.type === "zombie") {
         prompt = `Zombie (${Math.ceil(entityHit.entity.health)}/${entityHit.entity.maxHealth} HP)`;
+      } else if (entityHit && entityHit.entity.type === "golem") {
+        prompt = `Iron Golem (${Math.ceil(entityHit.entity.health)}/${entityHit.entity.maxHealth} HP)`;
       } else if (targetHit) {
         const def = MC.BLOCK_DEF[targetHit.blockId];
         if (def && def.interactive === "chest") prompt = "Right-Click to Open Chest";
         else if (def && def.interactive === "craft") prompt = "Right-Click to Open Crafting";
+        else if (def && def.interactive === "tnt") prompt = "Right-Click to Ignite TNT";
       }
       if (prompt && this.player.pointerLocked && !this.activeModal) {
         this.promptEl.textContent = prompt;
@@ -299,14 +313,33 @@
       this.renderActiveModal();
     }
 
-    closeModal(resumePlay) {
-      this.returnHeldStack();
-      this.activeModal = null;
+    openMods(fromMenu) {
+      this.activeModal = "mods";
+      this.modsReturnToMenu = !!fromMenu;
       this.activeChestPos = null;
       this.activeVillager = null;
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.menuOverlay.classList.add("hidden");
+      this.modalOverlay.classList.remove("hidden");
+      this.modalTitle.textContent = "Mods & Add-ons";
+      this.modalCloseBtn.textContent = fromMenu ? "Back to Title" : "Close (Esc)";
+      this.renderActiveModal();
+    }
+
+    closeModal(resumePlay) {
+      this.returnHeldStack();
+      const returnToMenu = this.activeModal === "mods" && this.modsReturnToMenu;
+      this.activeModal = null;
+      this.modsReturnToMenu = false;
+      this.activeChestPos = null;
+      this.activeVillager = null;
+      this.modalCloseBtn.textContent = "Close (E)";
       this.modalOverlay.classList.add("hidden");
       this.renderHotbar();
-      if (resumePlay && this.onResumeRequest && !this.player.isDead) {
+      this.updateModsButton();
+      if (returnToMenu) {
+        this.menuOverlay.classList.remove("hidden");
+      } else if (resumePlay && this.onResumeRequest && !this.player.isDead) {
         this.onResumeRequest();
       }
     }
@@ -433,7 +466,7 @@
 
           const cGrid = document.createElement("div");
           cGrid.className = "slot-grid creative-grid";
-          MC.CREATIVE_CATALOG.forEach((id) => {
+          MC.getCreativeCatalog(this.mods).forEach((id) => {
             const def = MC.ITEM_DEF[id];
             const btn = document.createElement("button");
             btn.type = "button";
@@ -460,6 +493,7 @@
         const list = document.createElement("div");
         list.className = "recipe-list";
         MC.RECIPES.forEach((rec) => {
+          if (rec.modKey && this.mods && !this.mods.state[rec.modKey]) return;
           const can = inv.canCraft(rec);
           const outDef = MC.ITEM_DEF[rec.output.id];
           const row = document.createElement("button");
@@ -569,6 +603,184 @@
           list.appendChild(row);
         });
         this.modalBody.appendChild(list);
+      } else if (this.activeModal === "mods" && this.mods) {
+        const intro = document.createElement("p");
+        intro.className = "mods-intro";
+        intro.textContent =
+          "Toggle mods on or off anytime. Click Give Kit to add Spawn Eggs, TNT, or Magic Gadgets straight into your inventory!";
+        this.modalBody.appendChild(intro);
+
+        const modEntries = [
+          {
+            key: "spawnEggs",
+            title: "Spawn Eggs Pack",
+            desc: "Right-click blocks to spawn Villagers, Sheep, Zombies, or a protective Iron Golem!",
+            icons: [MC.ITEM.EGG_VILLAGER, MC.ITEM.EGG_SHEEP, MC.ITEM.EGG_ZOMBIE, MC.ITEM.EGG_GOLEM],
+            kitLabel: "Give Spawn Eggs",
+          },
+          {
+            key: "tntMod",
+            title: "TNT & Explosives",
+            desc: "Place TNT blocks and right-click to ignite chain-reacting craters (craftable with Sand + Coal).",
+            icons: [MC.BLOCK.TNT],
+            kitLabel: "Give 16× TNT",
+          },
+          {
+            key: "magicGadgets",
+            title: "Magic & Gadgets",
+            desc: "Teleport Pearls (warp 28m), Lightning Wand (sky strike), and bouncy Slime Blocks!",
+            icons: [MC.ITEM.ENDER_PEARL, MC.ITEM.LIGHTNING_WAND, MC.BLOCK.SLIME],
+            kitLabel: "Give Magic Kit",
+          },
+          {
+            key: "lowGravity",
+            title: "Moon Gravity",
+            desc: "Low 0.38× gravity for floaty moon jumps and zero fall damage.",
+          },
+          {
+            key: "superSpeed",
+            title: "Super Speed",
+            desc: "1.85× faster walking and sprinting across the world.",
+          },
+          {
+            key: "superJump",
+            title: "Super Jump",
+            desc: "Leap over houses and trees in a single jump.",
+          },
+          {
+            key: "instantMine",
+            title: "Instant Mine",
+            desc: "Break any block in one click even in Survival Mode.",
+          },
+          {
+            key: "godMode",
+            title: "God Mode",
+            desc: "Invincible health, infinite hunger, and unlimited underwater air in Survival.",
+          },
+        ];
+
+        const grid = document.createElement("div");
+        grid.className = "mods-grid";
+
+        modEntries.forEach((m) => {
+          const isOn = !!this.mods.state[m.key];
+          const card = document.createElement("div");
+          card.className = "mod-card" + (isOn ? " enabled" : "");
+
+          const head = document.createElement("div");
+          head.className = "mod-card-head";
+          const title = document.createElement("div");
+          title.className = "mod-card-title";
+          title.textContent = m.title;
+
+          const pill = document.createElement("button");
+          pill.type = "button";
+          pill.className = "mod-toggle-pill" + (isOn ? " on" : "");
+          pill.textContent = isOn ? "ON" : "OFF";
+          pill.addEventListener("click", () => {
+            this.mods.toggle(m.key);
+            this.updateModsButton();
+            this.renderActiveModal();
+          });
+
+          head.appendChild(title);
+          head.appendChild(pill);
+          card.appendChild(head);
+
+          const desc = document.createElement("div");
+          desc.className = "mod-card-desc";
+          desc.textContent = m.desc;
+          card.appendChild(desc);
+
+          if (m.icons && m.icons.length > 0) {
+            const iconRow = document.createElement("div");
+            iconRow.className = "mod-card-icons";
+            m.icons.forEach((id) => {
+              const img = document.createElement("img");
+              img.src = this.getIconURL(id);
+              img.alt = MC.ITEM_DEF[id].name;
+              img.title = MC.ITEM_DEF[id].name;
+              iconRow.appendChild(img);
+            });
+            card.appendChild(iconRow);
+          }
+
+          if (m.kitLabel) {
+            const actions = document.createElement("div");
+            actions.className = "mod-card-actions";
+            const kitBtn = document.createElement("button");
+            kitBtn.type = "button";
+            kitBtn.className = "mc-btn small primary";
+            kitBtn.textContent = m.kitLabel;
+            kitBtn.addEventListener("click", () => {
+              if (!this.mods.state[m.key]) this.mods.toggle(m.key);
+              const msg = this.mods.giveKit(inv, m.key);
+              this.showToast(msg);
+              this.renderHotbar();
+              this.updateModsButton();
+              this.renderActiveModal();
+            });
+            actions.appendChild(kitBtn);
+            card.appendChild(actions);
+          }
+
+          grid.appendChild(card);
+        });
+        this.modalBody.appendChild(grid);
+
+        // Sky Atmosphere Selector
+        const skyLbl = document.createElement("div");
+        skyLbl.className = "section-label";
+        skyLbl.textContent = "Sky Atmosphere Mod";
+        this.modalBody.appendChild(skyLbl);
+
+        const skyRow = document.createElement("div");
+        skyRow.className = "sky-theme-row";
+        Object.keys(MC.SKY_THEMES).forEach((themeKey) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mc-btn small" + (this.mods.state.skyTheme === themeKey ? " active" : "");
+          btn.textContent = MC.SKY_THEMES[themeKey].name;
+          btn.addEventListener("click", () => {
+            this.mods.setSkyTheme(themeKey);
+            this.updateModsButton();
+            this.renderActiveModal();
+          });
+          skyRow.appendChild(btn);
+        });
+        this.modalBody.appendChild(skyRow);
+
+        // Bottom quick actions
+        const footer = document.createElement("div");
+        footer.className = "mods-footer";
+
+        const allKitBtn = document.createElement("button");
+        allKitBtn.type = "button";
+        allKitBtn.className = "mc-btn small mod-btn";
+        allKitBtn.textContent = "Give All Mod Items (Eggs + TNT + Magic)";
+        allKitBtn.addEventListener("click", () => {
+          ["spawnEggs", "tntMod", "magicGadgets"].forEach((k) => {
+            if (!this.mods.state[k]) this.mods.toggle(k);
+            this.mods.giveKit(inv, k);
+          });
+          this.showToast("Added Spawn Eggs, TNT & Magic Gadgets to Inventory!");
+          this.renderHotbar();
+          this.updateModsButton();
+          this.renderActiveModal();
+        });
+
+        const playNowBtn = document.createElement("button");
+        playNowBtn.type = "button";
+        playNowBtn.className = "mc-btn small primary";
+        playNowBtn.textContent = "Play World";
+        playNowBtn.addEventListener("click", () => {
+          this.modsReturnToMenu = false;
+          this.closeModal(true);
+        });
+
+        footer.appendChild(allKitBtn);
+        footer.appendChild(playNowBtn);
+        this.modalBody.appendChild(footer);
       }
     }
   }

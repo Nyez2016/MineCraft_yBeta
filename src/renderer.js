@@ -97,12 +97,13 @@
     uniform float uAlphaDiscard;
     uniform float uIsWater;
     uniform float uTime;
+    uniform float uAmbient;
 
     void main() {
       vec4 tex = texture2D(uSampler, vTexCoord);
       if (tex.a < uAlphaDiscard) discard;
 
-      vec3 lit = tex.rgb * vLight;
+      vec3 lit = tex.rgb * (vLight * uAmbient);
 
       // Subtle animated water flow ripples & sunlit shimmer
       if (uIsWater > 0.5) {
@@ -367,6 +368,7 @@
         uAlphaDiscard: gl.getUniformLocation(this.terrainProgram, "uAlphaDiscard"),
         uIsWater: gl.getUniformLocation(this.terrainProgram, "uIsWater"),
         uTime: gl.getUniformLocation(this.terrainProgram, "uTime"),
+        uAmbient: gl.getUniformLocation(this.terrainProgram, "uAmbient"),
       };
 
       this.colorProgram = createProgram(gl, COLOR_VS, COLOR_FS);
@@ -784,12 +786,51 @@
           pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.46, 0, 0.66, 0.56, 0.96, 0, 0, wool, hurt);
           // Head
           pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.68, -0.58, 0.38, 0.36, 0.4, 0, 0, face, hurt);
+        } else if (e.type === "golem") {
+          const iron = [0.82, 0.84, 0.86];
+          const darkIron = [0.64, 0.67, 0.7];
+          const vine = [0.3, 0.62, 0.28];
+          const eyeGlow = [0.85, 0.22, 0.16];
+          // Heavy iron legs
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.24, 0, 0, 0.34, 0.92, 0.34, swing * 0.7, 0.92, darkIron, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.24, 0, 0, 0.34, 0.92, 0.34, -swing * 0.7, 0.92, darkIron, hurt);
+          // Broad torso + mossy vine stripe
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 0.92, 0, 0.98, 1.05, 0.54, 0, 0, iron, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0.28, 1.32, -0.28, 0.26, 0.5, 0.06, 0, 0, vine, hurt);
+          // Long powerful arms
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.66, 0.66, 0, 0.28, 1.28, 0.32, -swing * 0.8, 1.28, iron, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.66, 0.66, 0, 0.28, 1.28, 0.32,  swing * 0.8, 1.28, iron, hurt);
+          // Head, brow nose & glowing eyes
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 1.98, -0.06, 0.48, 0.54, 0.48, 0, 0, iron, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, 0, 2.02, -0.32, 0.13, 0.22, 0.12, 0, 0, darkIron, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw, -0.12, 2.26, -0.31, 0.09, 0.07, 0.04, 0, 0, eyeGlow, hurt);
+          pushEntityBox(verts, e.x, e.y, e.z, e.yaw,  0.12, 2.26, -0.31, 0.09, 0.07, 0.04, 0, 0, eyeGlow, hurt);
         }
       }
       return verts;
     }
 
-    render(player, targetHit, entities, timeSec) {
+    pushModEffects(verts, mods, timeSec) {
+      if (!mods) return;
+      // Primed flashing TNT blocks (pulse white/red and swell right before boom!)
+      for (let i = 0; i < mods.primedTnts.length; i++) {
+        const t = mods.primedTnts[i];
+        const flashWhite = Math.floor(t.fuse * 10) % 2 === 0;
+        const swell = t.fuse < 0.35 ? 1.18 : 1.02;
+        const col = flashWhite ? [0.98, 0.98, 0.95] : [0.92, 0.2, 0.16];
+        pushEntityBox(verts, t.x + 0.5, t.y, t.z + 0.5, 0, 0, 0, 0, swell, swell, swell, 0, 0, col, false);
+      }
+      // 3D Lightning bolts shooting from the sky!
+      for (let i = 0; i < mods.lightnings.length; i++) {
+        const l = mods.lightnings[i];
+        const jitterX = Math.sin(timeSec * 80 + i) * 0.25;
+        const jitterZ = Math.cos(timeSec * 70 + i) * 0.25;
+        pushEntityBox(verts, l.x + jitterX, l.y, l.z + jitterZ, 0, 0, 0, 0, 0.42, 42, 0.42, 0, 0, [0.95, 0.98, 1.0], false);
+        pushEntityBox(verts, l.x - jitterX, l.y + 8, l.z - jitterZ, 0, 0, 0, 0, 0.24, 34, 0.24, 0, 0, [0.7, 0.88, 1.0], false);
+      }
+    }
+
+    render(player, targetHit, entities, timeSec, mods) {
       this.flushDirtyChunks(16);
 
       const gl = this.gl;
@@ -797,7 +838,17 @@
       const look = player.getLookDirection();
       const underwater = this.world.getBlock(eye[0], eye[1], eye[2]) === MC.BLOCK.WATER;
 
-      const skyColor = underwater ? [0.12, 0.34, 0.56] : [0.55, 0.78, 0.98];
+      const theme = mods ? mods.getSkyTheme() : { sky: [0.55, 0.78, 0.98], sun: [1, 0.97, 0.8, 1], cloud: [1, 1, 1, 0.72], ambient: 1.0 };
+      const flash = mods && mods.skyFlashTimer > 0 ? mods.skyFlashTimer * 2.5 : 0;
+
+      const skyColor = underwater
+        ? [0.12, 0.34, 0.56]
+        : [
+            Math.min(1, theme.sky[0] + flash),
+            Math.min(1, theme.sky[1] + flash),
+            Math.min(1, theme.sky[2] + flash),
+          ];
+      const ambient = underwater ? 0.85 : Math.min(1.25, theme.ambient + flash * 0.6);
       const fogNear = underwater ? 4.0 : 54.0;
       const fogFar = underwater ? 24.0 : 124.0;
 
@@ -813,14 +864,14 @@
       );
       const viewProj = multiplyMat4(proj, view);
 
-      // 1. Sun
+      // 1. Sun / Moon
       if (!underwater) {
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
         gl.useProgram(this.colorProgram);
         gl.uniformMatrix4fv(this.colorLoc.uViewProj, false, viewProj);
         gl.uniform3f(this.colorLoc.uOffset, eye[0] + 45, eye[1], eye[2] - 20);
-        gl.uniform4f(this.colorLoc.uColor, 1.0, 0.97, 0.8, 1.0);
+        gl.uniform4f(this.colorLoc.uColor, theme.sun[0], theme.sun[1], theme.sun[2], theme.sun[3]);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.sunMesh.buffer);
         gl.enableVertexAttribArray(this.colorLoc.aPosition);
         gl.vertexAttribPointer(this.colorLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
@@ -843,6 +894,7 @@
       gl.uniform1f(this.terrainLoc.uAlphaDiscard, 0.5);
       gl.uniform1f(this.terrainLoc.uIsWater, 0.0);
       gl.uniform1f(this.terrainLoc.uTime, timeSec);
+      gl.uniform1f(this.terrainLoc.uAmbient, ambient);
 
       gl.enableVertexAttribArray(this.terrainLoc.aPosition);
       gl.enableVertexAttribArray(this.terrainLoc.aTexCoord);
@@ -862,27 +914,26 @@
       gl.disableVertexAttribArray(this.terrainLoc.aTexCoord);
       gl.disableVertexAttribArray(this.terrainLoc.aLight);
 
-      // 3. 3D Articulated NPCs Pass (opaque, before water so NPCs show through water!)
-      if (entities && entities.length > 0) {
-        const entVerts = this.buildEntityVertices(entities);
-        if (entVerts.length > 0) {
-          gl.useProgram(this.entityProgram);
-          gl.uniformMatrix4fv(this.entityLoc.uViewProj, false, viewProj);
-          gl.uniform3f(this.entityLoc.uCameraPos, eye[0], eye[1], eye[2]);
-          gl.uniform3f(this.entityLoc.uFogColor, skyColor[0], skyColor[1], skyColor[2]);
-          gl.uniform1f(this.entityLoc.uFogNear, fogNear);
-          gl.uniform1f(this.entityLoc.uFogFar, fogFar);
+      // 3. 3D Articulated NPCs + Primed TNT + Lightning Bolts Pass
+      const entVerts = entities && entities.length > 0 ? this.buildEntityVertices(entities) : [];
+      this.pushModEffects(entVerts, mods, timeSec);
+      if (entVerts.length > 0) {
+        gl.useProgram(this.entityProgram);
+        gl.uniformMatrix4fv(this.entityLoc.uViewProj, false, viewProj);
+        gl.uniform3f(this.entityLoc.uCameraPos, eye[0], eye[1], eye[2]);
+        gl.uniform3f(this.entityLoc.uFogColor, skyColor[0], skyColor[1], skyColor[2]);
+        gl.uniform1f(this.entityLoc.uFogNear, fogNear);
+        gl.uniform1f(this.entityLoc.uFogFar, fogFar);
 
-          gl.bindBuffer(gl.ARRAY_BUFFER, this.entityBuffer);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(entVerts), gl.DYNAMIC_DRAW);
-          gl.enableVertexAttribArray(this.entityLoc.aPosition);
-          gl.enableVertexAttribArray(this.entityLoc.aColor);
-          gl.vertexAttribPointer(this.entityLoc.aPosition, 3, gl.FLOAT, false, 6 * 4, 0);
-          gl.vertexAttribPointer(this.entityLoc.aColor, 3, gl.FLOAT, false, 6 * 4, 3 * 4);
-          gl.drawArrays(gl.TRIANGLES, 0, entVerts.length / 6);
-          gl.disableVertexAttribArray(this.entityLoc.aPosition);
-          gl.disableVertexAttribArray(this.entityLoc.aColor);
-        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.entityBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(entVerts), gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(this.entityLoc.aPosition);
+        gl.enableVertexAttribArray(this.entityLoc.aColor);
+        gl.vertexAttribPointer(this.entityLoc.aPosition, 3, gl.FLOAT, false, 6 * 4, 0);
+        gl.vertexAttribPointer(this.entityLoc.aColor, 3, gl.FLOAT, false, 6 * 4, 3 * 4);
+        gl.drawArrays(gl.TRIANGLES, 0, entVerts.length / 6);
+        gl.disableVertexAttribArray(this.entityLoc.aPosition);
+        gl.disableVertexAttribArray(this.entityLoc.aColor);
       }
 
       // 4. Animated Translucent Flowing Water Pass
@@ -898,6 +949,7 @@
       gl.uniform1f(this.terrainLoc.uAlphaDiscard, 0.01);
       gl.uniform1f(this.terrainLoc.uIsWater, 1.0);
       gl.uniform1f(this.terrainLoc.uTime, timeSec);
+      gl.uniform1f(this.terrainLoc.uAmbient, ambient);
 
       gl.enable(gl.BLEND);
       gl.depthMask(false);
@@ -927,7 +979,7 @@
         gl.uniformMatrix4fv(this.colorLoc.uViewProj, false, viewProj);
         const drift = ((timeSec * 0.65) % 128) - 48;
         gl.uniform3f(this.colorLoc.uOffset, drift, 0, 0);
-        gl.uniform4f(this.colorLoc.uColor, 1.0, 1.0, 1.0, 0.72);
+        gl.uniform4f(this.colorLoc.uColor, theme.cloud[0], theme.cloud[1], theme.cloud[2], theme.cloud[3]);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.cloudMesh.buffer);
         gl.enableVertexAttribArray(this.colorLoc.aPosition);
         gl.vertexAttribPointer(this.colorLoc.aPosition, 3, gl.FLOAT, false, 0, 0);

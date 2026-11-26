@@ -44,7 +44,7 @@
     constructor(type, x, y, z, options) {
       const opts = options || {};
       this.id = Entity.nextId++;
-      this.type = type; // "villager" | "sheep" | "zombie"
+      this.type = type; // "villager" | "sheep" | "zombie" | "golem"
       this.x = x;
       this.y = y;
       this.z = z;
@@ -53,9 +53,9 @@
       this.vz = 0;
       this.yaw = Math.random() * Math.PI * 2;
 
-      this.halfWidth = type === "sheep" ? 0.42 : 0.32;
-      this.height = type === "sheep" ? 1.15 : 1.85;
-      this.maxHealth = type === "zombie" ? 16 : type === "villager" ? 20 : 10;
+      this.halfWidth = type === "golem" ? 0.55 : type === "sheep" ? 0.42 : 0.32;
+      this.height = type === "golem" ? 2.55 : type === "sheep" ? 1.15 : 1.85;
+      this.maxHealth = type === "golem" ? 60 : type === "zombie" ? 16 : type === "villager" ? 20 : 10;
       this.health = this.maxHealth;
       this.dead = false;
 
@@ -91,19 +91,18 @@
       return false;
     }
 
-    takeDamage(amount, knockX, knockZ) {
+    takeDamage(amount, knockX, knockZ, launchY) {
       if (this.dead) return;
       this.health -= amount;
       this.hurtTimer = 0.25;
-      this.vx = knockX * 5.2;
-      this.vz = knockZ * 5.2;
-      this.vy = 4.5;
-      if (this.health <= 0) {
-        this.dead = true;
-      }
+      const kbResist = this.type === "golem" ? 0.25 : 1.0;
+      this.vx = knockX * 5.2 * kbResist;
+      this.vz = knockZ * 5.2 * kbResist;
+      this.vy = (launchY !== undefined ? launchY : 4.5) * kbResist;
+      if (this.health <= 0) this.dead = true;
     }
 
-    update(dt, world, player) {
+    update(dt, world, player, allEntities) {
       const clampedDt = Math.min(dt, 0.05);
       if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - clampedDt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - clampedDt);
@@ -117,21 +116,64 @@
       let wishX = 0;
       let wishZ = 0;
 
-      if (this.type === "zombie" && player.gameMode === "survival" && !player.isDead && distPlayer < 18) {
-        // Chase player in Survival mode
+      if (this.type === "golem") {
+        // Iron Golem hunts nearby Zombies and launches them skyward!
+        let targetZombie = null;
+        let bestDist = 20;
+        for (let i = 0; i < allEntities.length; i++) {
+          const other = allEntities[i];
+          if (other.dead || other.type !== "zombie") continue;
+          const d = Math.hypot(other.x - this.x, other.z - this.z);
+          if (d < bestDist) {
+            bestDist = d;
+            targetZombie = other;
+          }
+        }
+
+        if (targetZombie) {
+          const dx = targetZombie.x - this.x;
+          const dz = targetZombie.z - this.z;
+          const len = Math.hypot(dx, dz) || 1;
+          wishX = dx / len;
+          wishZ = dz / len;
+          targetSpeed = 2.4;
+          this.yaw = Math.atan2(wishX, -wishZ);
+
+          if (len < 1.9 && Math.abs(targetZombie.y - this.y) < 2.2 && this.attackCooldown <= 0) {
+            targetZombie.takeDamage(10, wishX * 1.4, wishZ * 1.4, 9.5);
+            this.attackCooldown = 0.9;
+          }
+        } else {
+          // Patrol peacefully
+          this.aiTimer -= clampedDt;
+          if (this.aiTimer <= 0) {
+            this.aiTimer = 2.0 + Math.random() * 3.0;
+            if (Math.random() < 0.35) {
+              this.moveDirX = 0;
+              this.moveDirZ = 0;
+            } else {
+              const a = Math.random() * Math.PI * 2;
+              this.moveDirX = Math.sin(a);
+              this.moveDirZ = -Math.cos(a);
+            }
+          }
+          wishX = this.moveDirX;
+          wishZ = this.moveDirZ;
+          targetSpeed = 1.4;
+          if (wishX !== 0 || wishZ !== 0) this.yaw = Math.atan2(wishX, -wishZ);
+        }
+      } else if (this.type === "zombie" && player.gameMode === "survival" && !player.isDead && distPlayer < 18) {
         const len = distPlayer || 1;
         wishX = dxP / len;
         wishZ = dzP / len;
         targetSpeed = 2.65;
         this.yaw = Math.atan2(wishX, -wishZ);
 
-        // Melee attack player
         if (distPlayer < 1.35 && Math.abs(dyP) < 1.6 && this.attackCooldown <= 0) {
           player.damage(3, "Zombie", wishX, wishZ);
           this.attackCooldown = 1.05;
         }
       } else {
-        // Peaceful wandering (Villagers stay near village; Sheep roam hills)
         this.aiTimer -= clampedDt;
         if (this.aiTimer <= 0) {
           this.aiTimer = 1.5 + Math.random() * 3.5;
@@ -154,7 +196,6 @@
         wishZ = this.moveDirZ;
         targetSpeed = this.type === "sheep" ? 1.35 : 1.7;
 
-        // Villagers turn to greet the player when nearby
         if (this.type === "villager" && distPlayer < 4.5) {
           wishX = 0;
           wishZ = 0;
@@ -164,7 +205,6 @@
         }
       }
 
-      // Water buoyancy & flowing water push
       const inWater = world.getBlock(this.x, this.y + 0.3, this.z) === MC.BLOCK.WATER;
       const flow = inWater ? world.getWaterFlowVector(this.x, this.y + 0.3, this.z) : [0, 0];
 
@@ -179,7 +219,6 @@
         if (this.vy < -28) this.vy = -28;
       }
 
-      // Move X with auto-jump over 1-block steps
       let blockedHoriz = false;
       const nextX = this.x + this.vx * clampedDt;
       if (nextX > 1 && nextX < world.sizeX - 1 && !this.collidesAt(world, nextX, this.y, this.z)) {
@@ -230,11 +269,49 @@
       this.spawnInitial();
     }
 
+    spawnEntityAt(type, x, y, z) {
+      if (type === "villager") {
+        const idx = Math.floor(Math.random() * VILLAGER_PROFESSIONS.length);
+        const prof = VILLAGER_PROFESSIONS[idx];
+        const name = VILLAGER_NAMES[Math.floor(Math.random() * VILLAGER_NAMES.length)];
+        const e = new Entity("villager", x, y, z, {
+          homeX: x,
+          homeZ: z,
+          name: `${name} (${prof.role})`,
+          profession: prof,
+        });
+        this.entities.push(e);
+        return e;
+      }
+      if (type === "sheep") {
+        const colors = [
+          [0.95, 0.95, 0.92],
+          [0.92, 0.88, 0.82],
+          [0.96, 0.68, 0.78],
+          [0.52, 0.78, 0.96],
+          [0.32, 0.3, 0.3],
+        ];
+        const e = new Entity("sheep", x, y, z, {
+          name: "Sheep",
+          woolColor: colors[Math.floor(Math.random() * colors.length)],
+        });
+        this.entities.push(e);
+        return e;
+      }
+      if (type === "golem") {
+        const e = new Entity("golem", x, y, z, { name: "Iron Golem" });
+        this.entities.push(e);
+        return e;
+      }
+      const e = new Entity("zombie", x, y, z, { name: "Zombie" });
+      this.entities.push(e);
+      return e;
+    }
+
     spawnInitial() {
       this.entities = [];
       const world = this.world;
 
-      // 1. Spawn Villagers in every village
       world.villages.forEach((v) => {
         const offsets = [
           [-3, 2],
@@ -260,7 +337,6 @@
         });
       });
 
-      // 2. Spawn Sheep across grassy hills
       const woolColors = [
         [0.95, 0.95, 0.92],
         [0.92, 0.88, 0.82],
@@ -282,7 +358,6 @@
         }
       }
 
-      // 3. Spawn Zombies further away from spawn & village center
       const cx = world.sizeX * 0.5;
       const cz = world.sizeZ * 0.5;
       let zombieCount = 0;
@@ -310,11 +385,10 @@
           this.entities.splice(i, 1);
           continue;
         }
-        ent.update(dt, this.world, player);
+        ent.update(dt, this.world, player, this.entities);
       }
     }
 
-    // Ray-AABB intersection against entities (for attacking Zombies or trading with Villagers)
     raycastEntity(origin, dir, maxDist) {
       let best = null;
       let bestDist = maxDist;

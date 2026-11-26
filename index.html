@@ -74,7 +74,10 @@
 
       <div class="menu-actions">
         <button id="play-btn" class="mc-btn primary" type="button">Play World</button>
-        <button id="new-world-btn" class="mc-btn" type="button">Generate New World</button>
+        <div class="menu-row-2">
+          <button id="mods-btn" class="mc-btn mod-btn" type="button">Mods (3 Active)</button>
+          <button id="new-world-btn" class="mc-btn" type="button">Generate New World</button>
+        </div>
       </div>
 
       <div class="controls-grid">
@@ -87,6 +90,7 @@
         <div><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Scroll</kbd> Hotbar</div>
         <div><kbd>G</kbd> Switch Survival / Creative</div>
         <div><kbd>2× Space</kbd> or <kbd>F</kbd> Fly (Creative)</div>
+        <div><kbd>M</kbd> Mods &amp; Add-ons</div>
         <div><kbd>F3</kbd> Coordinates &amp; Debug</div>
       </div>
 
@@ -95,6 +99,7 @@
   </div>
 
   <script src="src/blocks.js" defer></script>
+  <script src="src/mods.js" defer></script>
   <script src="src/noise.js" defer></script>
   <script src="src/inventory.js" defer></script>
   <script src="src/world.js" defer></script>
