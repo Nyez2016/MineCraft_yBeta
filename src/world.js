@@ -422,49 +422,6 @@
           }
         }
       }
-
-      // 4. Add a scenic natural mountain spring / waterfall on a nearby hill so flowing water is immediately visible!
-      this.placeMountainSpring(heights);
-    }
-
-    placeMountainSpring(heights) {
-      let bestX = -1;
-      let bestZ = -1;
-      let bestScore = -Infinity;
-      const cx = this.sizeX * 0.5;
-      const cz = this.sizeZ * 0.5;
-
-      for (let z = 14; z < this.sizeZ - 14; z += 3) {
-        for (let x = 14; x < this.sizeX - 14; x += 3) {
-          const h = heights[z * this.sizeX + x];
-          if (h < SEA_LEVEL + 7 || h > 40) continue;
-          const distSpawn = Math.hypot(x - cx, z - cz);
-          if (distSpawn < 10 || distSpawn > 38) continue;
-
-          // Prefer steep hillside adjacent to lower ground
-          const minAdj = Math.min(
-            heights[z * this.sizeX + (x + 2)],
-            heights[z * this.sizeX + (x - 2)],
-            heights[(z + 2) * this.sizeX + x],
-            heights[(z - 2) * this.sizeX + x]
-          );
-          const drop = h - minAdj;
-          if (drop >= 2) {
-            const score = drop * 3 - distSpawn * 0.15;
-            if (score > bestScore) {
-              bestScore = score;
-              bestX = x;
-              bestZ = z;
-            }
-          }
-        }
-      }
-
-      if (bestX !== -1) {
-        const y = heights[bestZ * this.sizeX + bestX];
-        this.setBlock(bestX, y, bestZ, MC.BLOCK.WATER, false, 0);
-        this.enqueueWaterAndNeighbors(bestX, y, bestZ);
-      }
     }
 
     generateVillages(heights) {
