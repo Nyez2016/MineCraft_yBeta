@@ -3,15 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MineCraft_yBeta</title>
+  <title>MineCraft_yBeta — 3D Voxel World</title>
   <link rel="stylesheet" href="styles/main.css" />
 </head>
 <body>
-  <canvas id="game-canvas" aria-label="MineCraft_yBeta game canvas"></canvas>
+  <canvas id="game-canvas" aria-label="MineCraft_yBeta 3D world canvas"></canvas>
+  <div id="underwater-tint" aria-hidden="true"></div>
+
   <div id="hud">
-    <div id="title-badge">MineCraft_yBeta</div>
-    <div id="crosshair" aria-hidden="true">+</div>
+    <div id="top-bar">
+      <div id="title-badge">MineCraft_yBeta</div>
+      <div id="mode-badge">Walk</div>
+    </div>
+
+    <div id="debug-panel" class="hidden"></div>
+
+    <div id="crosshair" aria-hidden="true"></div>
+
+    <div id="hotbar-wrap">
+      <div id="selected-label">Grass</div>
+      <div id="hotbar" role="toolbar" aria-label="Block hotbar"></div>
+    </div>
   </div>
+
+  <div id="menu-overlay">
+    <div class="menu-card">
+      <h1>MineCraft_yBeta</h1>
+      <p class="menu-subtitle">3D HTML / WebGL Voxel Sandbox</p>
+
+      <div class="menu-actions">
+        <button id="play-btn" class="mc-btn primary" type="button">Play World</button>
+        <button id="new-world-btn" class="mc-btn" type="button">Generate New World</button>
+      </div>
+
+      <div class="controls-grid">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+        <div><kbd>Mouse</kbd> Look around</div>
+        <div><kbd>Space</kbd> Jump / Swim</div>
+        <div><kbd>2× Space</kbd> or <kbd>F</kbd> Toggle Fly</div>
+        <div><kbd>Shift</kbd> Sneak / Fly Down</div>
+        <div><kbd>Ctrl</kbd> Sprint</div>
+        <div><kbd>Left Click</kbd> Break Block</div>
+        <div><kbd>Right Click</kbd> Place Block</div>
+        <div><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Scroll</kbd> Hotbar</div>
+        <div><kbd>F3</kbd> Toggle Coordinates</div>
+      </div>
+
+      <p class="menu-hint">Press <kbd>Esc</kbd> anytime to pause.</p>
+    </div>
+  </div>
+
+  <script src="src/blocks.js" defer></script>
+  <script src="src/noise.js" defer></script>
+  <script src="src/world.js" defer></script>
+  <script src="src/renderer.js" defer></script>
+  <script src="src/player.js" defer></script>
   <script src="src/main.js" defer></script>
 </body>
 </html>
